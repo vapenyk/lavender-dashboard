@@ -126,7 +126,7 @@ Choose another release channel by setting `DASHBOARD_IMAGE` in `.env`:
 | Image tag | Channel |
 | --- | --- |
 | `latest` | Stable release (default) |
-| `edge` | Latest tested build from `main` |
+| `edge` | Latest manually triggered build from `main` |
 | `v0.2.1` | A specific release |
 
 For example:
@@ -147,7 +147,15 @@ Run `go test ./...` and `go vet ./...` to check the code, or build locally with:
 docker compose -f compose.yaml -f compose.build.yaml up -d --build
 ```
 
-A push to `main` publishes `edge`. Push a version tag to publish a stable image and GitHub Release:
+Ordinary commits and pushes to `main` do not trigger CI. Pull requests run checks.
+
+To publish `edge`, go to **Actions → CI and release → Run workflow** and choose `main`. From the CLI:
+
+```sh
+gh workflow run ci-release.yml --ref main
+```
+
+Push a version tag to publish a stable image and GitHub Release:
 
 ```sh
 git tag v0.3.0
