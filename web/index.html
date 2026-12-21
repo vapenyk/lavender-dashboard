@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Lavender Dashboard</title>
+  <link rel="icon" href="/fallback.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/dashboard.js"></script>
+  <script defer src="/vendor/alpine.js"></script>
+</head>
+<body x-data="dashboard" x-cloak>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/fallback.svg" alt="" width="36" height="36">
+      <div><h1 x-text="snapshot.name"></h1><p>Home server</p></div>
+    </div>
+    <div class="header-actions">
+      <span class="connection" :class="connectionClass"><span class="dot"></span><span x-text="connectionLabel"></span></span>
+      <button class="icon-button" type="button" @click="toggleTheme" aria-label="Switch color theme" title="Switch color theme">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <section class="overview" aria-label="Server overview">
+      <div class="overview-heading"><div><h2>Overview</h2><p x-text="summary"></p></div><div class="time" x-text="clock"></div></div>
+      <div class="metrics">
+        <article class="metric"><span>CPU</span><strong x-text="cpuText"></strong><div class="meter"><div :style="cpuBar"></div></div><small>Processor usage</small></article>
+        <article class="metric"><span>Memory</span><strong x-text="memoryText"></strong><div class="meter"><div :style="memoryBar"></div></div><small x-text="memoryTotal"></small></article>
+        <article class="metric"><span>Storage</span><strong x-text="storageText"></strong><div class="meter"><div :style="storageBar"></div></div><small x-text="storageTotal"></small></article>
+        <article class="metric uptime"><span>Uptime</span><strong x-text="uptimeText"></strong><small>Since last boot</small></article>
+      </div>
+    </section>
+    <section class="applications" aria-label="Applications">
+      <div class="section-header"><div><h2>Applications <span class="count" x-text="snapshot.apps.length"></span></h2><p>Automatically discovered from Arcane</p></div>
+        <div class="controls">
+          <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.5 4.5"/></svg><input type="search" x-model="query" placeholder="Search apps" aria-label="Search applications"></div>
+          <select x-model="mode" aria-label="Connection type"><option value="auto">Auto</option><option value="lan">Local network</option><option value="tailscale">Tailscale</option><option value="public">Public links</option></select>
+        </div>
+      </div>
+      <div class="notice" x-show="arcaneError">Unable to reach Arcane. Check the configured API key and connection. Last discovered applications remain visible.</div>
+      <div class="grid">
+        <template x-for="item in visibleApps" :key="item.id">
+          <article class="app-card">
+            <div class="app-head">
+              <div class="app-icon"><img :src="item.icon" @error="fallbackIcon" :alt="item.iconAlt" loading="lazy"></div>
+              <div class="app-title"><h3 x-text="item.name"></h3><p x-text="item.projectText"></p></div>
+              <span class="app-state" :class="item.stateClass"><span class="dot"></span><span x-text="item.stateText"></span></span>
+            </div>
+            <div class="app-details"><span x-text="item.portText"></span><span x-text="item.resourceText"></span></div>
+            <div class="app-actions">
+              <a class="open-button" :href="item.href" x-show="item.hasLink" target="_blank" rel="noopener noreferrer"><span>Open</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
+              <span class="no-link" x-show="item.noLink" x-text="item.noLinkText"></span>
+              <details class="link-menu" x-show="item.hasAlternates"><summary title="Available links" aria-label="Available links">Links</summary><div class="links"><template x-for="link in item.links" :key="link.href"><a :href="link.href" target="_blank" rel="noopener noreferrer"><span x-text="link.label"></span><span x-text="link.short"></span></a></template></div></details>
+            </div>
+          </article>
+        </template>
+      </div>
+      <div class="empty" x-show="empty"><div class="empty-icon">＋</div><h3 x-text="emptyTitle"></h3><p x-text="emptyDescription"></p></div>
+    </section>
+    <footer><span><span class="dot" :class="arcaneDot"></span> Arcane <span x-text="snapshot.arcane"></span></span><span><span class="dot" :class="cloudflareDot"></span> Cloudflare <span x-text="snapshot.cloudflare"></span></span><span class="footer-mode" x-text="modeLabel"></span></footer>
+  </main>
+</body>
+</html>

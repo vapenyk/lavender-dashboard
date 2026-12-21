@@ -1,0 +1,7 @@
+.git
+.env
+.env.*
+secrets
+dist
+lavender-dashboard
+*.log

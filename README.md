@@ -1,0 +1,111 @@
+# Lavender Dashboard
+
+A small, self-hosted applications dashboard for a Linux home server. Built for an ARM64 Redmi Note 7 running Nura, but suitable for any Docker host with Arcane.
+
+
+## Features
+
+- Discover containers from Arcane automatically, including their status, Compose project, icon, published ports, and available resource samples.
+- Open applications via the local network, Tailscale MagicDNS, or Cloudflare Tunnel.
+- Discover public hostnames from remotely managed Cloudflare Tunnel configurations.
+- View host CPU, available memory, storage, and uptime.
+- Live updates via server-sent events, responsive layout, search, and remembered theme.
+- One executable and one container. Go serves embedded HTML, CSS, and Alpine.js; the frontend has no build step or runtime dependency on a CDN.
+
+## Quick start
+
+Requirements: Docker Engine, Compose, and a running Arcane instance. In Arcane, create a scoped API key with `environments:list`, `containers:list`, and `containers:read` permissions. The dashboard only reads container and environment metadata.
+
+```sh
+git clone https://github.com/vapenyk/lavender-dashboard.git
+cd lavender-dashboard
+cp .env.example .env
+chmod 600 .env
+```
+
+Set the following values in `.env`:
+
+| Setting | Purpose |
+| --- | --- |
+| `ARCANE_URL` | URL reachable from the dashboard container. The default uses the Docker host gateway. |
+| `ARCANE_API_KEY` | Scoped Arcane key. |
+| `ARCANE_AGENT_ID` | Optional environment ID. The local Docker environment is selected automatically when available. |
+| `DASHBOARD_NAME` | Display name of the server. |
+| `LAN_HOST` | Local hostname or IP used for alternative LAN links. |
+| `TAILSCALE_HOST` | MagicDNS name or Tailscale IP used for alternative tailnet links. |
+
+Keep `.env` private. Start the dashboard:
+
+```sh
+docker compose up -d --build
+```
+
+Open `http://YOUR_SERVER:8090`. The default port can be changed with `DASHBOARD_PORT` in `.env`.
+
+## Cloudflare Tunnel discovery
+
+For remotely managed tunnels, create a Cloudflare API token scoped to your account with the **Cloudflare Tunnel Read** permission. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`. Optionally set `CLOUDFLARE_TUNNEL_ID` to query one tunnel. The dashboard reads ingress definitions and matches HTTP(S) origins to container names, Compose service names, network aliases, and known host port mappings.
+
+The public URL is added to the matching service automatically. Ambiguous matches are skipped. Account credentials and tunnel tokens stay on the server. A cloudflared connector token is separate from the API token needed to read tunnel configurations.
+
+When accessing the dashboard via a public domain, it prefers publicly available application links. Local and Tailscale connections prefer the host through which the dashboard was opened. The access selector can override this behavior. Private-only services have no public link until they are published through a tunnel.
+
+## Automatic icons and optional overrides
+
+Arcane's icon metadata and `com.getarcaneapp.arcane.icon` labels are used first. The dashboard then tries the [selfh.st icon catalog](https://selfh.st/icons/) using the image name. Catalog icons are cached by the Go server.
+
+Services with published TCP ports get links automatically. Internal services remain visible with status information. Host-network services have no Docker-published port mapping, so the dashboard includes a known Tailscale Web port (5252) and supports optional overrides:
+
+```yaml
+labels:
+  lavender.name: "My App"
+  lavender.port: "8080"
+  lavender.scheme: "https"
+  lavender.public-url: "https://app.example.com"
+  lavender.hidden: "true" # only when you want to hide this service
+```
+
+Use only the labels needed for an exceptional service. Standard applications require no extra metadata. The dashboard itself is hidden from its own application list by default.
+
+## Architecture
+
+```text
+Browser (Alpine.js + CSS)
+        | HTTP + SSE
+Lavender Dashboard (Go)
+        |---- Arcane API (scoped read-only key)
+        |---- Cloudflare API (optional read-only token)
+        |---- selfh.st icon catalog (cached)
+        +---- Linux /proc (host statistics)
+```
+
+Application state is cached in memory and refreshed about every five seconds. Cloudflare routes refresh once per minute. Discovery failures preserve the previous successful application list and show the connection state in the UI.
+
+Run on a private LAN or tailnet. If publishing the dashboard to the internet, put an authenticated access layer in front of it. The dashboard has no built-in login in v0.1. It exposes metadata and links, and its API keys never leave the backend. It does not need a Docker socket mount.
+
+## Development
+
+The standard Go toolchain performs the only build step. The frontend is embedded directly in the binary.
+
+```sh
+go test ./...
+go vet ./...
+go build -o dashboard .
+```
+
+For ARM64:
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dashboard .
+```
+
+The Dockerfile builds a static Go binary and copies it into a scratch image with CA certificates required for HTTPS. The container runs as an unprivileged user with a read-only filesystem.
+
+Alpine.js CSP build 3.17.6 is vendored under `web/vendor`, with its MIT license. The application is licensed under MIT.
+
+## References
+
+- [Arcane API](https://getarcane.app/docs/reference/api)
+- [Arcane icon labels](https://getarcane.app/docs/reference/compose-labels)
+- [Cloudflare tunnel configuration API](https://developers.cloudflare.com/api/tunnels/config/methods/get/)
+- [Alpine.js CSP build](https://alpinejs.dev/advanced/csp)

@@ -1,0 +1,17 @@
+services:
+  dashboard:
+    image: lavender-dashboard:local
+    build: .
+    container_name: lavender-dashboard
+    restart: unless-stopped
+    ports:
+      - "${DASHBOARD_PORT:-8090}:8090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file: .env
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    labels:
+      lavender.hidden: "true"
