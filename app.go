@@ -352,6 +352,20 @@ func buildApps(containers []container, routes []route, cfg config) []app {
 		a := app{ID: c.ID, Name: first(l["lavender.name"], displayName(service)), Image: c.Image, Project: l["com.docker.compose.project"], State: c.State, Status: c.Status, Scheme: "http", Ports: []port{}, PublicURLs: []string{}}
 		a.IconLight = iconURL(first(c.IconDarkURL, l["com.getarcaneapp.arcane.icon-dark"], icon), imageSlug(c.Image))
 		a.IconDark = iconURL(first(c.IconLightURL, l["com.getarcaneapp.arcane.icon-light"], icon), imageSlug(c.Image))
+		// Some catalog slugs differ from container image names. Theme-specific
+		// variants keep monochrome icons readable on both backgrounds.
+		if a.IconLight == "/icons/cloudflared.svg" {
+			a.IconLight = "/icons/cloudflare.svg"
+		}
+		if a.IconDark == "/icons/cloudflared.svg" {
+			a.IconDark = "/icons/cloudflare.svg"
+		}
+		if a.IconLight == "/icons/tailscale.svg" {
+			a.IconLight = "/icons/tailscale-dark.svg"
+		}
+		if a.IconDark == "/icons/tailscale.svg" {
+			a.IconDark = "/icons/tailscale-light.svg"
+		}
 		if c.ResourceSample != nil {
 			a.CPU = &c.ResourceSample.CPUPercent
 			a.Memory = &c.ResourceSample.MemoryUsageBytes
