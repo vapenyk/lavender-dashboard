@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/vapenyk/lavender-dashboard/internal/sysfs"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/sysfs"
 )
 
 // These Qualcomm RRADC drivers expose USB ADC channels in micro-units.

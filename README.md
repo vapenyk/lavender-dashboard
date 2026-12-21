@@ -94,7 +94,7 @@ For a custom metrics port, set `CLOUDFLARED_URL=http://cloudflared:20241`. If th
 - Links use the network through which you opened the dashboard. Use the access selector to choose LAN, Tailscale or public links.
 - The Resources tab displays CPU, RAM, network traffic, disk I/O, system information and container metric history.
 - Host hardware is detected from Linux. Available temperature, frequency, battery and GPU metrics appear automatically.
-- The Power tab shows available input, battery, CPU package and rail measurements, with optional UPS monitoring. See [Power telemetry](internal/power/README.md) for supported interfaces and measurement scope.
+- The Power tab shows available input, battery, CPU package and rail measurements, with optional UPS monitoring. See [Power telemetry](backend/internal/power/README.md) for supported interfaces and measurement scope.
 - Services without published web ports still appear with their status.
 
 For applications that need explicit link or display overrides, add optional labels to the service in its Compose file:
@@ -149,23 +149,25 @@ Go serves an embedded HTML, CSS and Alpine.js frontend. The production Docker im
 ### Project layout
 
 ```text
-main.go              Entry point and embedded web assets
-web/                 HTML, CSS and Alpine.js frontend
-internal/
-  dashboard/         Configuration, snapshot refresh and HTTP API
-  arcane/            Arcane client, container discovery and resource history
-  cloudflare/        Cloudflare Tunnel discovery
-  apps/              Application and resource views, icon cache
-  host/              Host identification, CPU, memory and storage metrics
-  power/             Power telemetry providers
-  gpu/               Graphics discovery and telemetry
-  sysfs/             Linux sysfs readers
-  httpclient/        Shared HTTP transport and JSON requests
+backend/
+  main.go            Application entry point
+  internal/
+    dashboard/       Configuration, snapshot refresh and HTTP API
+    arcane/          Arcane client, container discovery and resource history
+    cloudflare/      Cloudflare Tunnel discovery
+    apps/            Application and resource views, icon cache
+    host/            Host identification, CPU, memory and storage metrics
+    power/           Power telemetry providers
+    gpu/             Graphics discovery and telemetry
+    sysfs/           Linux sysfs readers
+    httpclient/      Shared HTTP transport and JSON requests
+frontend/            HTML, CSS, Alpine.js and embedded assets
+go.mod               Shared Go module
 ```
 
 The dashboard package coordinates the data providers. Hardware collectors depend on sysfs readers, and the application view combines Arcane containers with Cloudflare routes. Tests live next to the packages they cover.
 
-Run `go test ./...` and `go vet ./...` to check the code, or build locally with:
+Run `go test ./...` and `go vet ./...` to check the code, or `go run ./backend` to start the server locally. The frontend is embedded by Go, so it needs no separate build step. Build the Docker image locally with:
 
 ```sh
 docker compose -f compose.yaml -f compose.build.yaml up -d --build

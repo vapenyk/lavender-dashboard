@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vapenyk/lavender-dashboard/internal/httpclient"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/httpclient"
 )
 
 func IconHandler() http.HandlerFunc {

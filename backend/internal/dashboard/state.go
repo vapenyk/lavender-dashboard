@@ -6,12 +6,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vapenyk/lavender-dashboard/internal/apps"
-	"github.com/vapenyk/lavender-dashboard/internal/arcane"
-	"github.com/vapenyk/lavender-dashboard/internal/cloudflare"
-	"github.com/vapenyk/lavender-dashboard/internal/gpu"
-	"github.com/vapenyk/lavender-dashboard/internal/host"
-	"github.com/vapenyk/lavender-dashboard/internal/power"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/apps"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/cloudflare"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/gpu"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/host"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/power"
 )
 
 type snapshot struct {

@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/vapenyk/lavender-dashboard/internal/arcane"
-	"github.com/vapenyk/lavender-dashboard/internal/cloudflare"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/cloudflare"
 )
 
 func TestDiscovery(t *testing.T) {

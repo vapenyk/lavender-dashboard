@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/vapenyk/lavender-dashboard/internal/apps"
-	"github.com/vapenyk/lavender-dashboard/internal/arcane"
-	"github.com/vapenyk/lavender-dashboard/internal/cloudflare"
-	"github.com/vapenyk/lavender-dashboard/internal/host"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/apps"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/cloudflare"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/host"
 )
 
 func jsonResponse(w http.ResponseWriter, v any) {
@@ -70,11 +70,6 @@ func Run(assets fs.FS) error {
 	client := arcane.New(cfg.ArcaneURL, cfg.ArcaneKey, cfg.AgentID)
 	cf := cloudflare.New(cfg.CloudflaredURL, cfg.CFAccount, cfg.CFTunnel, cfg.CFToken)
 	go refresh(s, client, cf, cfg)
-	static, err := fs.Sub(assets, "web")
-	if err != nil {
-		return err
-	}
-
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/snapshot", func(w http.ResponseWriter, r *http.Request) { jsonResponse(w, s.get()) })
 	mux.HandleFunc("GET /api/history/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +106,7 @@ func Run(assets fs.FS) error {
 	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) { stream(s, w, r) })
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /icons/{name}", apps.IconHandler())
-	mux.Handle("GET /", http.FileServer(http.FS(static)))
+	mux.Handle("GET /", http.FileServer(http.FS(assets)))
 	server := &http.Server{Addr: ":8090", Handler: secureHeaders(mux), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
 	log.Print("Lavender dashboard listening on :8090")
 	return server.ListenAndServe()

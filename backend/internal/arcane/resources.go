@@ -12,7 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
-	"github.com/vapenyk/lavender-dashboard/internal/httpclient"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/httpclient"
 )
 
 // Arcane reports Docker CPU percentages: 100% represents one logical CPU.

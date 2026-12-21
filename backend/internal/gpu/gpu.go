@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/vapenyk/lavender-dashboard/internal/sysfs"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/sysfs"
 )
 
 type Device struct {

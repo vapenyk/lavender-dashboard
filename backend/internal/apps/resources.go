@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/vapenyk/lavender-dashboard/internal/arcane"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
 )
 
 type ResourceRow struct {

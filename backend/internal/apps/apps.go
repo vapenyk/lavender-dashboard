@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/vapenyk/lavender-dashboard/internal/arcane"
-	"github.com/vapenyk/lavender-dashboard/internal/cloudflare"
-	"github.com/vapenyk/lavender-dashboard/internal/httpclient"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/cloudflare"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/httpclient"
 )
 
 type App struct {

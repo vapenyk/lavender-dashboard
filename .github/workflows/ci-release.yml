@@ -34,7 +34,7 @@ jobs:
           cache-dependency-path: go.sum
       - run: go test ./...
       - run: go vet ./...
-      - run: node --check web/dashboard.js
+      - run: node --check frontend/dashboard.js
 
   image:
     needs: test
@@ -95,7 +95,7 @@ jobs:
         run: |
           mkdir -p dist
           for arch in amd64 arm64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "dist/lavender-dashboard-linux-$arch" .
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "dist/lavender-dashboard-linux-$arch" ./backend
           done
           cd dist
           sha256sum lavender-dashboard-linux-* > SHA256SUMS

@@ -5,11 +5,10 @@ ARG TARGETOS
 ARG TARGETARCH
 COPY go.mod go.sum ./
 RUN go mod download
-COPY main.go ./
-COPY web ./web
-COPY internal ./internal
+COPY backend ./backend
+COPY frontend ./frontend
 RUN apk add --no-cache hwdata-pci
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /dashboard .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /dashboard ./backend
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /dashboard /dashboard

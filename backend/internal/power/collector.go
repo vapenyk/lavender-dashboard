@@ -5,7 +5,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/vapenyk/lavender-dashboard/internal/sysfs"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/sysfs"
 )
 
 // Reading uses SI units. Battery power is positive while charging and negative

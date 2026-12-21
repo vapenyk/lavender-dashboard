@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vapenyk/lavender-dashboard/internal/arcane"
-	"github.com/vapenyk/lavender-dashboard/internal/httpclient"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/httpclient"
 )
 
 type Route struct{ Hostname, Service, Path string }
