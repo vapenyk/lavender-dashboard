@@ -31,13 +31,14 @@ type App struct {
 }
 
 var knownManagers = []struct {
-	slug string
-	path string
+	slug   string
+	needle string
+	path   string
 }{
-	{"arcane", "/projects"},
-	{"portainer", ""},
-	{"dockge", ""},
-	{"komodo", ""},
+	{"arcane", "getarcaneapp/manager", "/projects"},
+	{"portainer", "portainer/portainer", ""},
+	{"dockge", "louislam/dockge", ""},
+	{"komodo", "moghtech/komodo", ""},
 }
 
 func sanitizeManagerPath(raw string) string {
@@ -63,9 +64,10 @@ func managerPath(c docker.Container) (string, bool) {
 	if l["lavender.manager"] == "true" {
 		return sanitizeManagerPath(customPath), true
 	}
+	image := strings.ToLower(strings.SplitN(strings.SplitN(c.Image, "@", 2)[0], ":", 2)[0])
 	slug := strings.ToLower(docker.ImageSlug(c.Image))
 	for _, m := range knownManagers {
-		if slug == m.slug || strings.HasPrefix(slug, m.slug+"-") {
+		if slug == m.slug || strings.HasPrefix(slug, m.slug+"-") || (m.needle != "" && strings.Contains(image, m.needle)) {
 			if hasCustomPath {
 				return sanitizeManagerPath(customPath), true
 			}

@@ -77,7 +77,7 @@ func TestCatalogMetadataAndHostPorts(t *testing.T) {
 
 func TestManagerDiscovery(t *testing.T) {
 	containers := []docker.Container{
-		{ID: "arcane", Image: "ghcr.io/ofkm/arcane:latest", Names: []string{"/arcane"}, State: "running", Labels: map[string]string{"lavender.hidden": "true"}, Ports: []docker.Port{{Private: 3552, Public: 3552, Protocol: "tcp"}}},
+		{ID: "arcane", Image: "ghcr.io/getarcaneapp/manager:latest", Names: []string{"/arcane"}, State: "running", Labels: map[string]string{"lavender.hidden": "true"}, Ports: []docker.Port{{Private: 3552, Public: 3552, Protocol: "tcp"}}},
 		{ID: "portainer", Image: "portainer/portainer-ce:latest", Names: []string{"/portainer"}, State: "running", Ports: []docker.Port{{Private: 9000, Public: 9000, Protocol: "tcp"}}},
 		{ID: "custom", Image: "owner/my-panel:latest", Names: []string{"/my-panel"}, State: "running", Labels: map[string]string{"lavender.manager": "true", "lavender.manager-path": "stacks", "lavender.hidden": "true"}, Ports: []docker.Port{{Private: 8080, Public: 8080, Protocol: "tcp"}}},
 		{ID: "optout", Image: "louislam/dockge:1", Names: []string{"/dockge"}, State: "running", Labels: map[string]string{"lavender.manager": "false"}},
