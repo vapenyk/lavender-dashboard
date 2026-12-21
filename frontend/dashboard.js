@@ -239,7 +239,7 @@ document.addEventListener("alpine:init", () => {
     appDetailID: "",
     appPress: null,
     appPressTimer: null,
-    suppressAppClick: 0,
+    appLongPressed: false,
     swipeStart: null,
     suppressNavClick: 0,
     connected: false,
@@ -349,32 +349,48 @@ document.addEventListener("alpine:init", () => {
     },
     beginAppPress(id, event) {
       this.endAppPress();
+      this.appLongPressed = false;
       if (event.pointerType !== "touch" || !event.isPrimary) return;
-      this.appPress = { x: event.clientX, y: event.clientY };
+      this.appPress = { id, x: event.clientX, y: event.clientY };
       this.appPressTimer = setTimeout(() => {
-        this.suppressAppClick = Date.now() + 900;
-        this.showAppDetails(id);
-        this.endAppPress();
+        this.appLongPressed = true;
       }, 500);
     },
     moveAppPress(event) {
       if (this.appPress && Math.hypot(event.clientX - this.appPress.x, event.clientY - this.appPress.y) > 12) {
-        this.endAppPress();
+        this.cancelAppPress();
       }
+    },
+    finishAppPress() {
+      const id = this.appPress?.id;
+      const held = this.appLongPressed;
+      this.endAppPress();
+      if (id && held) setTimeout(() => this.showAppDetails(id), 80);
+    },
+    cancelAppPress() {
+      if (this.appPress) this.appLongPressed = false;
+      this.endAppPress();
+    },
+    appContext(id) {
+      if (this.appPress) this.appLongPressed = true;
+      else this.showAppDetails(id);
     },
     endAppPress() {
       clearTimeout(this.appPressTimer);
       this.appPressTimer = null;
       this.appPress = null;
     },
-    activateApp(id, event) {
-      if (Date.now() < this.suppressAppClick) {
-        event.preventDefault();
+    activateApp(id) {
+      if (this.$refs.appDialog.open || this.appLongPressed) {
+        this.appLongPressed = false;
         return;
       }
       const item = this.snapshot.apps.find(app => app.id === id);
-      if (!item || !viewApp(item, this.snapshot, this.mode, this.theme).hasLink) {
-        event.preventDefault();
+      if (!item) return;
+      const app = viewApp(item, this.snapshot, this.mode, this.theme);
+      if (app.hasLink) {
+        window.open(app.href, "_blank", "noopener,noreferrer");
+      } else {
         this.showAppDetails(id);
       }
     },
@@ -385,6 +401,12 @@ document.addEventListener("alpine:init", () => {
     },
     closeAppDetails() { this.$refs.appDialog.close(); },
     appDialogClosed() { this.appDetailID = ""; },
+    acceptDialogInteraction() { this.appLongPressed = false; },
+    guardDialogClick(event) {
+      if (!this.appLongPressed) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
     dismissBackdrop(event) {
       if (event.target === this.$refs.appDialog) this.closeAppDetails();
     },

@@ -173,7 +173,7 @@ main { margin-left: 232px; min-height: 100dvh; display: flex; flex-direction: co
 .app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); gap: 13px; }
 .app-tile { position: relative; min-width: 0; border: 1px solid var(--border); border-radius: 17px; background: var(--card); transition: border-color .15s, background .15s; }
 .app-tile:hover, .app-tile:focus-within { border-color: var(--ring); }
-.app-launch { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px; padding: 26px 8px 15px; border-radius: inherit; min-height: 148px; touch-action: pan-y; user-select: none; -webkit-touch-callout: none; }
+.app-launch { width: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 7px; padding: 26px 8px 15px; border-radius: inherit; min-height: 148px; touch-action: pan-y; user-select: none; -webkit-touch-callout: none; }
 .app-icon { display: grid; place-items: center; position: relative; width: 57px; height: 57px; border-radius: 16px; background: var(--secondary); border: 1px solid var(--border); margin-bottom: 4px; }
 .app-icon img { width: 40px; height: 40px; object-fit: contain; }
 .app-indicator { position: absolute; right: -2px; bottom: -2px; width: 11px; height: 11px; border: 2px solid var(--card); border-radius: 50%; background: var(--warning); }

@@ -182,8 +182,8 @@ gh workflow run ci-release.yml --ref main
 Push a version tag to publish a stable image and GitHub Release:
 
 ```sh
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 The [GitHub Actions workflow](.github/workflows/ci-release.yml) builds both architectures and attaches binaries and checksums to the release.

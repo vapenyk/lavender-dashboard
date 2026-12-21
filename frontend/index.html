@@ -101,14 +101,14 @@
         <div class="app-grid">
           <template x-for="item in visibleApps" :key="item.id">
             <article class="app-tile">
-              <a class="app-launch" :href="item.href || '#'" target="_blank" rel="noopener noreferrer"
-                 @click="activateApp(item.id, $event)" @contextmenu.prevent="showAppDetails(item.id)"
+              <button class="app-launch" type="button"
+                 @click="activateApp(item.id)" @contextmenu.prevent="appContext(item.id)"
                  @pointerdown="beginAppPress(item.id, $event)" @pointermove="moveAppPress"
-                 @pointerup="endAppPress" @pointercancel="endAppPress" @pointerleave="endAppPress">
+                 @pointerup="finishAppPress" @pointercancel="cancelAppPress" @pointerleave="cancelAppPress">
                 <span class="app-icon"><img :src="item.icon" @error="fallbackIcon" alt="" loading="lazy" draggable="false"><span class="app-indicator" :class="item.stateClass" :title="item.stateText"></span></span>
                 <span class="app-name" x-text="item.name"></span>
                 <span class="app-caption" x-text="item.hasLink ? item.stateText : item.noLinkText"></span>
-              </a>
+              </button>
               <button class="btn app-menu-button" data-variant="ghost" data-size="icon-sm" type="button" :aria-label="item.name + ' details'" @click="showAppDetails(item.id)"><svg class="icon" aria-hidden="true"><use href="/navigation.svg#more"></use></svg></button>
             </article>
           </template>
@@ -257,7 +257,7 @@
       <button type="button" class="nav-item btn" data-variant="ghost" :class="powerTabClass" :aria-current="onPower ? 'page' : false" @click="showPower"><svg class="icon" aria-hidden="true"><use href="/navigation.svg#power"></use></svg><span>Power</span></button>
       <button type="button" class="nav-item btn" data-variant="ghost" :class="sensorsTabClass" :aria-current="onSensors ? 'page' : false" @click="showSensors"><svg class="icon" aria-hidden="true"><use href="/navigation.svg#sensors"></use></svg><span>Sensors</span></button>
   </nav>
-  <dialog class="app-dialog" x-ref="appDialog" aria-labelledby="app-dialog-title" @click="dismissBackdrop" @close="appDialogClosed">
+  <dialog class="app-dialog" x-ref="appDialog" aria-labelledby="app-dialog-title" @pointerdown="acceptDialogInteraction" @keydown="acceptDialogInteraction" @click.capture="guardDialogClick" @click="dismissBackdrop" @close="appDialogClosed">
     <div class="dialog-body">
       <div class="dialog-header">
         <div class="dialog-app-icon"><img :src="selectedApp.icon || '/fallback.svg'" alt="" @error="fallbackIcon"></div>
