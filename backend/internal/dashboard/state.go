@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"sync"
 	"time"
@@ -31,11 +32,14 @@ type snapshot struct {
 	Cloudflare       string             `json:"cloudflare"`
 	CloudflareSource string             `json:"cloudflareSource"`
 	UpdatedAt        time.Time          `json:"updatedAt"`
+	HostUpdatedAt    time.Time          `json:"hostUpdatedAt"`
 }
 
 type state struct {
-	mu    sync.RWMutex
-	value snapshot
+	mu      sync.RWMutex
+	value   snapshot
+	encoded []byte
+	fields  map[string]json.RawMessage
 }
 
 func (s *state) get() snapshot {
@@ -48,6 +52,26 @@ func (s *state) update(apply func(*snapshot)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	apply(&s.value)
+	s.encoded = nil
+	s.fields = nil
+}
+
+// Reuse an immutable encoding across all event streams until a collector changes the state.
+func (s *state) encodedSnapshot() ([]byte, map[string]json.RawMessage, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.encoded == nil {
+		body, err := json.Marshal(s.value)
+		if err != nil {
+			return nil, nil, err
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(body, &fields); err != nil {
+			return nil, nil, err
+		}
+		s.encoded, s.fields = body, fields
+	}
+	return s.encoded, s.fields, nil
 }
 
 func refreshHost(ctx context.Context, s *state, cfg config) {
@@ -68,6 +92,7 @@ func refreshHost(ctx context.Context, s *state, cfg config) {
 		}
 		s.update(func(v *snapshot) {
 			v.Sensors, v.Metrics, v.Power, v.GPUs = chips, metrics, power, gpus
+			v.HostUpdatedAt = time.Now()
 		})
 		select {
 		case <-ctx.Done():

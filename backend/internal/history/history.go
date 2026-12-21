@@ -25,6 +25,7 @@ const (
 
 type Point struct {
 	Timestamp             time.Time `json:"timestamp"`
+	IntervalSeconds       int       `json:"intervalSeconds,omitempty"`
 	CPUPercent            *float64  `json:"cpuPercent"`
 	MemoryUsedBytes       uint64    `json:"memoryUsedBytes"`
 	MemoryLimitBytes      uint64    `json:"memoryLimitBytes"`
@@ -35,13 +36,15 @@ type Point struct {
 }
 
 type History struct {
-	Enabled               bool      `json:"enabled"`
-	BucketSeconds         int       `json:"bucketSeconds"`
-	SampleIntervalSeconds int       `json:"sampleIntervalSeconds"`
-	HasMinuteAverages     bool      `json:"hasMinuteAverages"`
-	Points                []Point   `json:"points"`
-	From                  time.Time `json:"from"`
-	To                    time.Time `json:"to"`
+	Enabled               bool               `json:"enabled"`
+	BucketSeconds         int                `json:"bucketSeconds"`
+	SampleIntervalSeconds int                `json:"sampleIntervalSeconds"`
+	HasMinuteAverages     bool               `json:"hasMinuteAverages"`
+	RecordedPoints        int                `json:"recordedPoints"`
+	Averages              map[string]float64 `json:"averages"`
+	Points                []Point            `json:"points"`
+	From                  time.Time          `json:"from"`
+	To                    time.Time          `json:"to"`
 }
 
 type ring struct {
@@ -98,6 +101,13 @@ func (a *aggregate) add(p Point) {
 	}
 }
 
+func (a *aggregate) merge(other aggregate) {
+	for i, value := range other {
+		a[i].sum += value.sum
+		a[i].count += value.count
+	}
+}
+
 func (a aggregate) point(minute int64) Point {
 	mean := func(i int) *float64 {
 		if a[i].count == 0 {
@@ -113,7 +123,7 @@ func (a aggregate) point(minute int64) Point {
 	if v := mean(2); v != nil {
 		limit = uint64(*v)
 	}
-	return Point{Timestamp: time.Unix(minute, 0).UTC(), CPUPercent: mean(0), MemoryUsedBytes: memory, MemoryLimitBytes: limit, NetworkRxBytesPerSec: mean(3), NetworkTxBytesPerSec: mean(4), BlockReadBytesPerSec: mean(5), BlockWriteBytesPerSec: mean(6)}
+	return Point{Timestamp: time.Unix(minute, 0).UTC(), IntervalSeconds: 60, CPUPercent: mean(0), MemoryUsedBytes: memory, MemoryLimitBytes: limit, NetworkRxBytesPerSec: mean(3), NetworkTxBytesPerSec: mean(4), BlockReadBytesPerSec: mean(5), BlockWriteBytesPerSec: mean(6)}
 }
 
 type Store struct {
@@ -188,7 +198,7 @@ func (s *Store) Record(samples map[string]*docker.ResourceSample, now time.Time)
 		if !sample.SampleTime.After(r.last) {
 			continue
 		}
-		p := Point{Timestamp: sample.SampleTime.UTC(), CPUPercent: sample.CPUPercent, MemoryUsedBytes: sample.MemoryUsageBytes, MemoryLimitBytes: sample.MemoryLimitBytes, NetworkRxBytesPerSec: sample.NetworkRxBytesPerSec, NetworkTxBytesPerSec: sample.NetworkTxBytesPerSec, BlockReadBytesPerSec: sample.BlockReadBytesPerSec, BlockWriteBytesPerSec: sample.BlockWriteBytesPerSec}
+		p := Point{Timestamp: sample.SampleTime.UTC(), IntervalSeconds: int(SampleInterval.Seconds()), CPUPercent: sample.CPUPercent, MemoryUsedBytes: sample.MemoryUsageBytes, MemoryLimitBytes: sample.MemoryLimitBytes, NetworkRxBytesPerSec: sample.NetworkRxBytesPerSec, NetworkTxBytesPerSec: sample.NetworkTxBytesPerSec, BlockReadBytesPerSec: sample.BlockReadBytesPerSec, BlockWriteBytesPerSec: sample.BlockWriteBytesPerSec}
 		r.append(p)
 		if s.db != nil {
 			key := bucketKey{id: id, minute: p.Timestamp.Truncate(time.Minute).Unix()}
@@ -280,6 +290,12 @@ func (s *Store) Query(ctx context.Context, id, window string, now time.Time) (Hi
 // QueryWithLegacy includes any existing instance-ID history from before
 // Compose identity-based recording. Existing database rows are never rewritten.
 func (s *Store) QueryWithLegacy(ctx context.Context, id, legacyID, window string, now time.Time) (History, error) {
+	return s.QueryWithLimit(ctx, id, legacyID, window, now, 0)
+}
+
+// QueryWithLimit optionally combines minute averages into larger time buckets.
+// Original counts and sums are retained for accurate range averages.
+func (s *Store) QueryWithLimit(ctx context.Context, id, legacyID, window string, now time.Time, maxPoints int) (History, error) {
 	span, err := duration(window)
 	if err != nil {
 		return History{}, err
@@ -355,8 +371,37 @@ func (s *Store) QueryWithLegacy(ctx context.Context, id, legacyID, window string
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 	h.HasMinuteAverages = len(keys) > 0
+	h.RecordedPoints = len(keys) + len(raw)
+	var total aggregate
 	for _, minute := range keys {
-		p := minutes[minute].point(minute)
+		total.merge(minutes[minute])
+	}
+	for _, point := range raw {
+		total.add(point)
+	}
+	h.Averages = make(map[string]float64)
+	for i, name := range []string{"cpuPercent", "memoryUsedBytes", "memoryLimitBytes", "networkRxBytesPerSecond", "networkTxBytesPerSecond", "blockReadBytesPerSecond", "blockWriteBytesPerSecond"} {
+		if total[i].count > 0 {
+			h.Averages[name] = total[i].sum / float64(total[i].count)
+		}
+	}
+	bucketSeconds := int64(60)
+	if window != "1h" && maxPoints > 0 && len(keys) > maxPoints {
+		bucketSeconds *= int64((len(keys) + maxPoints - 1) / maxPoints)
+		h.BucketSeconds = int(bucketSeconds)
+	}
+	for i := 0; i < len(keys); {
+		minute := keys[i]
+		bucketEnd := (minute/bucketSeconds + 1) * bucketSeconds
+		var combined aggregate
+		for ; i < len(keys) && keys[i] < bucketEnd; i++ {
+			if keys[i] > minute && keys[i]-keys[i-1] > 60 {
+				break
+			}
+			combined.merge(minutes[keys[i]])
+		}
+		p := combined.point(minute)
+		p.IntervalSeconds = int(bucketSeconds)
 		if p.Timestamp.Before(h.From) {
 			p.Timestamp = h.From
 		}

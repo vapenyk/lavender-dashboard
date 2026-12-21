@@ -69,7 +69,7 @@ For a custom metrics port, set `CLOUDFLARED_URL=http://cloudflared:20241`. If th
 
 - New Docker applications appear automatically with icons and published ports. Names and icons use optional container labels, OCI image titles and the [selfh.st icon catalog](https://selfh.st/icons/).
 - Links use the network through which you opened the dashboard. Use the access selector to choose LAN, Tailscale or public links.
-- The Resources tab displays CPU, RAM, network traffic, disk I/O, system information and container metric history.
+- The Resources page has Containers and Hardware views, with CPU, memory, network and disk history available on demand.
 - Host hardware is detected from Linux. Available temperature, frequency, battery and GPU metrics appear automatically.
 - The Sensors tab groups hardware monitoring channels by device, with live values, thresholds and alarms. See [hardware sensors](backend/internal/sensors/README.md).
 - The Power tab shows available input, battery, CPU package and rail measurements, with optional UPS monitoring. See [Power telemetry](backend/internal/power/README.md) for supported interfaces and measurement scope.
@@ -140,7 +140,7 @@ Go serves an embedded HTML, Basecoat CSS and Alpine.js frontend. The production 
 
 The dashboard has a compact application launcher, expandable host metrics, detailed Resources, Power and Sensors pages, and responsive desktop and mobile navigation. The launcher shows applications with discoverable links by default. All services reveals internal containers, grouped by Compose project when several services share a project. Container history expands within the container list. Tap an app to open it. The details button, right-click or touch-and-hold open its resource metrics and available LAN, Tailscale and public links. Swipe horizontally on the mobile dock to switch pages. The light and dark themes and connection preferences are stored in the browser.
 
-The precompiled [Basecoat CSS](https://basecoatui.com/) 1.4.9 Luma stylesheet and its interactive components, Alpine.js and Chart.js are included in separate directories under `frontend/vendor/`, together with their licenses. The interface uses the local system font. Chart libraries load only when opening container history. The interface uses local assets and requires no frontend build or runtime CDN dependency.
+The precompiled [Basecoat CSS](https://basecoatui.com/) 1.4.9 Luma stylesheet and its interactive components, Alpine.js and Chart.js are included in separate directories under `frontend/vendor/`, together with their licenses. The interface uses the local system font. Chart libraries load only when opening container history. Static text assets are compressed once in memory and revalidated by content, and background tabs pause live events. The interface uses local assets and requires no frontend build or runtime CDN dependency.
 
 Basecoat owns the component appearances and interactions. `frontend/styles/dashboard.css` defines semantic metric colors, layout and animation timing. The small Tailwind utility stylesheet is also checked in, so only contributors who change utility classes in `index.html` need to regenerate it. The standalone Basecoat bundle does not include general Tailwind utilities.
 

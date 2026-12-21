@@ -110,7 +110,8 @@ func (i *iconStore) serve(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	data, ok := i.load(ctx, slug, format)
 	if !ok {
-		http.NotFound(w, r)
+		w.Header().Set("Cache-Control", "public, max-age=300")
+		http.Redirect(w, r, "/fallback.svg", http.StatusTemporaryRedirect)
 		return
 	}
 	if format == "svg" && !chromatic(data) {

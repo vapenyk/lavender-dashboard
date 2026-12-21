@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -40,11 +42,20 @@ func stream(s *state, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
+	delta := r.URL.Query().Get("delta") == "1"
+	var previous map[string]json.RawMessage
 	for {
-		b, err := json.Marshal(s.get())
+		b, fields, err := s.encodedSnapshot()
 		if err != nil {
 			return
 		}
+		if delta && previous != nil {
+			b, err = encodeDelta(previous, fields)
+			if err != nil {
+				return
+			}
+		}
+		previous = fields
 		if _, err = fmt.Fprintf(w, "data: %s\n\n", b); err != nil {
 			return
 		}
@@ -55,6 +66,16 @@ func stream(s *state, w http.ResponseWriter, r *http.Request) {
 		case <-ticker.C:
 		}
 	}
+}
+
+func encodeDelta(previous, current map[string]json.RawMessage) ([]byte, error) {
+	changed := make(map[string]json.RawMessage)
+	for name, value := range current {
+		if !bytes.Equal(previous[name], value) {
+			changed[name] = value
+		}
+	}
+	return json.Marshal(changed)
 }
 
 func secureHeaders(next http.Handler) http.Handler {
@@ -137,7 +158,16 @@ func Run(assets fs.FS) error {
 			http.Error(w, "invalid history range", 400)
 			return
 		}
-		data, err := records.QueryWithLegacy(r.Context(), historyKey, id, window, time.Now())
+		maxPoints := 0
+		if value := r.URL.Query().Get("maxPoints"); value != "" {
+			n, err := strconv.Atoi(value)
+			if err != nil || n < 0 || n > 10080 {
+				http.Error(w, "invalid point limit", http.StatusBadRequest)
+				return
+			}
+			maxPoints = n
+		}
+		data, err := records.QueryWithLimit(r.Context(), historyKey, id, window, time.Now(), maxPoints)
 		if err != nil {
 			http.Error(w, "container history unavailable", 502)
 			return
@@ -147,7 +177,13 @@ func Run(assets fs.FS) error {
 	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) { stream(s, w, r) })
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /icons/{name}", apps.IconHandler())
-	mux.Handle("GET /", http.FileServer(http.FS(assets)))
+	static, err := staticAssets(assets)
+	if err != nil {
+		stop()
+		workers.Wait()
+		return err
+	}
+	mux.Handle("GET /", static)
 	server := &http.Server{Addr: ":8090", Handler: secureHeaders(mux), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
 	log.Print("Lavender dashboard listening on :8090")
 	go func() {

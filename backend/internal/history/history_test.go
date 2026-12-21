@@ -126,3 +126,43 @@ func TestBatchedWritesAndLegacyHistory(t *testing.T) {
 		t.Fatalf("service history after replacement: %+v %v", replaced, err)
 	}
 }
+
+func TestMixedResolutionAverageAndPointLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	start := time.Now().UTC().Truncate(time.Minute)
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	low, high := 10.0, 30.0
+	for i := 0; i < 12; i++ {
+		when := start.Add(time.Duration(i) * SampleInterval)
+		if err := store.Record(map[string]*docker.ResourceSample{"cid": {
+			SampleTime: when, CPUPercent: &low, MemoryUsageBytes: 100,
+		}}, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	when := start.Add(time.Minute)
+	if err := store.Record(map[string]*docker.ResourceSample{"cid": {
+		SampleTime: when, CPUPercent: &high, MemoryUsageBytes: 300,
+	}}, when); err != nil {
+		t.Fatal(err)
+	}
+	mixed, err := store.Query(context.Background(), "cid", "1h", when)
+	if err != nil || len(mixed.Points) != 2 || mixed.Averages["cpuPercent"] != (12*low+high)/13 {
+		t.Fatalf("mixed average: %+v %v", mixed, err)
+	}
+	long, err := store.QueryWithLimit(context.Background(), "cid", "cid", "7d", when, 1)
+	if err != nil || long.RecordedPoints != 2 || long.BucketSeconds != 120 || long.Averages["cpuPercent"] != mixed.Averages["cpuPercent"] {
+		t.Fatalf("limited history: %+v %v", long, err)
+	}
+}

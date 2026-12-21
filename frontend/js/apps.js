@@ -63,7 +63,7 @@
     const host = target === detected ? currentHost : target === "lan" ? snapshot.lanHost : snapshot.tailscaleHost;
     const links = [];
     for (const port of app.ports || []) {
-      if (!host || !port.publicPort) continue;
+      if (!host || !port.publicPort || (port.type && port.type !== "tcp")) continue;
       const bind = port.ip || "";
       if (bind && bind !== "0.0.0.0" && bind !== "::" && bind !== host.replace(/^\[|\]$/g, "")) continue;
       const protocol = app.scheme === "https" || port.privatePort === 443 ? "https" : "http";
@@ -84,7 +84,7 @@
     const chosen = mode === "auto" ? detected : mode;
     const running = app.state === "running";
     const primary = running ? unique.find(x => x.mode === chosen) : null;
-    const ports = (app.ports || []).map(p => p.publicPort);
+    const ports = (app.ports || []).filter(p => p.publicPort).map(p => (p.type || "tcp").toUpperCase() + " " + p.publicPort);
     return {
       ...app,
       hasEndpoint: unique.length > 0,
@@ -93,7 +93,7 @@
       projectText: app.project || app.image.split(":")[0],
       stateText: app.state ? app.state.charAt(0).toUpperCase() + app.state.slice(1) : "Unknown",
       stateClass: running ? "online" : "offline",
-      portText: ports.length ? "TCP " + [...new Set(ports)].join(", ") : app.publicUrls?.length ? "Tunnel" : "Internal service",
+      portText: ports.length ? [...new Set(ports)].join(", ") : app.publicUrls?.length ? "Tunnel" : "Internal service",
       cpuText: formatCPU(app.cpu),
       memoryText: formatBytes(app.memory),
       href: primary?.href || "",
@@ -124,12 +124,15 @@
     ];
     const unique = links.filter((v, index) => links.findIndex(x => x.href === v.href && x.mode === v.mode) === index);
     const chosen = mode === "auto" ? detected : mode;
-    const primary = unique.find(x => x.mode === chosen) || unique[0];
-    if (!primary) return null;
-    const href = appendManagerPath(primary.href, app.managerPath);
+    const primary = unique.find(x => x.mode === chosen);
+    const link = primary || unique[0];
+    if (!link) return null;
+    const href = appendManagerPath(link.href, app.managerPath);
     return {
       id: app.id,
       name: app.name,
+      mode: link.mode,
+      fallback: !primary,
       href,
       short: href.replace(/^https?:\/\//, "")
     };
@@ -137,17 +140,16 @@
 
   function resourceView(row, snapshot, theme) {
     const sample = row.sample || {};
-    const cores = snapshot.hardware.cores || snapshot.metrics.cores?.length;
     return {
       ...row,
       icon: iconFor(row, theme),
       stateText: row.state ? row.state[0].toUpperCase() + row.state.slice(1) : "Unknown",
       stateClass: row.state === "running" ? "online" : "",
-      cpuPercentOfHost: cores && Number.isFinite(sample.cpuPercent) ? Math.min(100, sample.cpuPercent / cores) : null,
+      cpuProgress: Number.isFinite(sample.cpuPercent) ? Math.min(100, sample.cpuPercent) : null,
       memoryPercent: percent(sample.memoryUsageBytes, sample.memoryLimitBytes || snapshot.metrics.memoryTotal),
       cpuText: formatCPU(sample.cpuPercent),
       memoryText: formatBytes(sample.memoryUsageBytes),
-      cpuBar: width(cores ? sample.cpuPercent / cores : NaN),
+      cpuBar: width(sample.cpuPercent),
       memoryBar: width(percent(sample.memoryUsageBytes, sample.memoryLimitBytes || snapshot.metrics.memoryTotal)),
       rx: formatRate(sample.networkRxBytesPerSecond),
       tx: formatRate(sample.networkTxBytesPerSecond),
