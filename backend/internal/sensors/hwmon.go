@@ -76,13 +76,15 @@ func readHwmon(path, device, root string) Chip {
 		}
 		channels[channel][suffix] = filepath.Join(path, entry.Name())
 	}
+	subsystem, _ := filepath.EvalSymlinks(path + "/device/subsystem")
+	supply := filepath.Base(subsystem) == "power_supply"
 	names := make([]string, 0, len(channels))
 	for name := range channels {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		reading, ok := readChannel(name, channels[name])
+		reading, ok := readChannel(name, channels[name], supply)
 		if ok {
 			chip.Readings = append(chip.Readings, reading)
 		}
@@ -90,7 +92,7 @@ func readHwmon(path, device, root string) Chip {
 	return chip
 }
 
-func readChannel(name string, attrs map[string]string) (Reading, bool) {
+func readChannel(name string, attrs map[string]string, supply bool) (Reading, bool) {
 	typ := measurementTypes[typePattern.FindString(name)]
 	r := Reading{ID: name, Name: sysfs.Text(attrs["label"]), Kind: typ.kind, Unit: typ.unit}
 	if r.Name == "" {
@@ -116,12 +118,12 @@ func readChannel(name string, attrs map[string]string) (Reading, bool) {
 		}
 	}
 	if typ.kind == "intrusion" {
-		if r.Value != nil && *r.Value != 0 {
+		if r.Value != nil && *r.Value == 1 {
 			r.Alerts = append(r.Alerts, Alert{"critical", "Chassis intrusion detected"})
 		}
-		return r, r.Value != nil
+		return r, r.Value != nil && (*r.Value == 0 || *r.Value == 1)
 	}
-	if n := sysfs.Number(attrs["fault"], 1); n != nil && *n != 0 {
+	if n := sysfs.Number(attrs["fault"], 1); n != nil && *n == 1 {
 		r.Alerts = append(r.Alerts, Alert{"critical", "Sensor fault"})
 		r.Value = nil
 	}
@@ -137,8 +139,19 @@ func readChannel(name string, attrs map[string]string) (Reading, bool) {
 		if level == "" {
 			level = "warning"
 		}
-		if flag != nil {
-			if *flag != 0 {
+		// power_supply_hwmon maps these attributes to TEMP_ALERT_MIN/MAX
+		// values in millidegrees, unlike the normal boolean hwmon ABI.
+		if supply && typ.kind == "temperature" && (t.suffix == "min" || t.suffix == "max") && flag != nil {
+			alertLimit := *flag / typ.divisor
+			label := "Alert " + strings.ToLower(t.label)
+			r.Limits = append(r.Limits, Limit{Name: label, Value: alertLimit})
+			if r.Value != nil && ((t.low && *r.Value < alertLimit) || (!t.low && *r.Value > alertLimit)) {
+				r.Alerts = append(r.Alerts, Alert{"warning", label + " crossed"})
+			}
+			flag = nil
+		}
+		if flag != nil && (*flag == 0 || *flag == 1) {
+			if *flag == 1 {
 				r.Alerts = append(r.Alerts, Alert{level, t.label + " alarm"})
 			}
 			continue
@@ -155,10 +168,14 @@ func readChannel(name string, attrs map[string]string) (Reading, bool) {
 			continue
 		}
 		if (t.low && *r.Value < *value) || (!t.low && *r.Value > *value) {
-			r.Alerts = append(r.Alerts, Alert{t.level, t.label + " exceeded"})
+			message := "Above " + strings.ToLower(t.label)
+			if t.low {
+				message = "Below " + strings.ToLower(t.label)
+			}
+			r.Alerts = append(r.Alerts, Alert{t.level, message})
 		}
 	}
-	if n := sysfs.Number(attrs["alarm"], 1); n != nil && *n != 0 && len(r.Alerts) == 0 {
+	if n := sysfs.Number(attrs["alarm"], 1); n != nil && *n == 1 && len(r.Alerts) == 0 {
 		r.Alerts = append(r.Alerts, Alert{"warning", "Channel alarm"})
 	}
 	return r, r.Value != nil || len(r.Alerts) > 0

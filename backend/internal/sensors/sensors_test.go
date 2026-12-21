@@ -92,3 +92,32 @@ func TestThermalWrapperDeduplication(t *testing.T) {
 		t.Fatalf("thermal trips: %+v", r)
 	}
 }
+
+func TestSupplyTemperatureAlarmThresholds(t *testing.T) {
+	root := t.TempDir()
+	chip := "class/hwmon/hwmon1/"
+	makeFixture(t, root, map[string]string{
+		chip + "name":        "battery",
+		chip + "temp1_input": "27000",
+		chip + "temp1_min":   "0", chip + "temp1_max": "55000",
+		chip + "temp1_min_alarm": "15000", chip + "temp1_max_alarm": "45000",
+	})
+	if err := os.MkdirAll(filepath.Join(root, "class/power_supply"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, chip, "device"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "class/power_supply"), filepath.Join(root, chip, "device/subsystem")); err != nil {
+		t.Fatal(err)
+	}
+	r := Read(root)[0].Readings[0]
+	if len(r.Alerts) != 0 || len(r.Limits) != 4 {
+		t.Fatalf("power supply threshold treated as boolean: %+v", r)
+	}
+	makeFixture(t, root, map[string]string{chip + "temp1_input": "46000"})
+	r = Read(root)[0].Readings[0]
+	if len(r.Alerts) != 1 || r.Alerts[0].Level != "warning" {
+		t.Fatalf("power supply warning missing: %+v", r)
+	}
+}
