@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"embed"
 	"encoding/json"
@@ -12,10 +11,8 @@ import (
 	"net/http"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -23,24 +20,36 @@ import (
 var assets embed.FS
 
 type metrics struct {
-	CPU         float64 `json:"cpu"`
-	MemoryUsed  uint64  `json:"memoryUsed"`
-	MemoryTotal uint64  `json:"memoryTotal"`
-	DiskUsed    uint64  `json:"diskUsed"`
-	DiskTotal   uint64  `json:"diskTotal"`
-	Uptime      uint64  `json:"uptime"`
+	CPU             *float64        `json:"cpu"`
+	MemoryUsed      uint64          `json:"memoryUsed"`
+	MemoryTotal     uint64          `json:"memoryTotal"`
+	MemoryAvailable uint64          `json:"memoryAvailable"`
+	DiskUsed        uint64          `json:"diskUsed"`
+	DiskTotal       uint64          `json:"diskTotal"`
+	DiskAvailable   uint64          `json:"diskAvailable"`
+	SwapUsed        uint64          `json:"swapUsed"`
+	SwapTotal       uint64          `json:"swapTotal"`
+	Uptime          uint64          `json:"uptime"`
+	Load            []float64       `json:"load"`
+	CPUTemperature  *float64        `json:"cpuTemperature"`
+	Cores           []cpuCore       `json:"cores"`
+	Sensors         []thermalSensor `json:"sensors"`
+	Batteries       []batteryInfo   `json:"batteries"`
 }
 
 type snapshot struct {
-	Name             string    `json:"name"`
-	LANHost          string    `json:"lanHost"`
-	TailscaleHost    string    `json:"tailscaleHost"`
-	Apps             []app     `json:"apps"`
-	Metrics          metrics   `json:"metrics"`
-	Arcane           string    `json:"arcane"`
-	Cloudflare       string    `json:"cloudflare"`
-	CloudflareSource string    `json:"cloudflareSource"`
-	UpdatedAt        time.Time `json:"updatedAt"`
+	Name             string        `json:"name"`
+	LANHost          string        `json:"lanHost"`
+	TailscaleHost    string        `json:"tailscaleHost"`
+	Apps             []app         `json:"apps"`
+	Metrics          metrics       `json:"metrics"`
+	Hardware         hardware      `json:"hardware"`
+	Resources        []resourceRow `json:"resources"`
+	AgentID          string        `json:"-"`
+	Arcane           string        `json:"arcane"`
+	Cloudflare       string        `json:"cloudflare"`
+	CloudflareSource string        `json:"cloudflareSource"`
+	UpdatedAt        time.Time     `json:"updatedAt"`
 }
 
 type state struct {
@@ -60,82 +69,25 @@ func (s *state) set(v snapshot) {
 	s.value = v
 }
 
-func readMetrics(lastTotal, lastIdle *uint64) metrics {
-	var m metrics
-	if b, err := os.ReadFile("/proc/stat"); err == nil {
-		fields := strings.Fields(strings.SplitN(string(b), "\n", 2)[0])
-		var total, idle uint64
-		for i, v := range fields[1:] {
-			if i >= 8 {
-				break
-			}
-			n, _ := strconv.ParseUint(v, 10, 64)
-			total += n
-			if i == 3 || i == 4 {
-				idle += n
-			}
-		}
-		if *lastTotal > 0 && total > *lastTotal && idle >= *lastIdle {
-			delta := total - *lastTotal
-			idleDelta := idle - *lastIdle
-			if idleDelta <= delta {
-				m.CPU = 100 * float64(delta-idleDelta) / float64(delta)
-			}
-		}
-		*lastTotal, *lastIdle = total, idle
-	}
-	if f, err := os.Open("/proc/meminfo"); err == nil {
-		var available uint64
-		scan := bufio.NewScanner(f)
-		for scan.Scan() {
-			parts := strings.Fields(scan.Text())
-			if len(parts) < 2 {
-				continue
-			}
-			n, _ := strconv.ParseUint(parts[1], 10, 64)
-			switch parts[0] {
-			case "MemTotal:":
-				m.MemoryTotal = n * 1024
-			case "MemAvailable:":
-				available = n * 1024
-			}
-		}
-		f.Close()
-		if available <= m.MemoryTotal {
-			m.MemoryUsed = m.MemoryTotal - available
-		}
-	}
-	var disk syscall.Statfs_t
-	if syscall.Statfs("/", &disk) == nil {
-		m.DiskTotal = disk.Blocks * uint64(disk.Bsize)
-		m.DiskUsed = m.DiskTotal - disk.Bavail*uint64(disk.Bsize)
-	}
-	if b, err := os.ReadFile("/proc/uptime"); err == nil {
-		fields := strings.Fields(string(b))
-		if len(fields) > 0 {
-			seconds, _ := strconv.ParseFloat(fields[0], 64)
-			m.Uptime = uint64(seconds)
-		}
-	}
-	return m
-}
-
 func refresh(s *state, c apiClient) {
-	var lastTotal, lastIdle uint64
+	previousCPU := make(map[string]cpuTimes)
+	collector := &resourceCollector{}
 	var routes []route
 	var nextCloudflare time.Time
 	var lastContainers []container
 	for {
 		v := s.get()
-		v.Metrics = readMetrics(&lastTotal, &lastIdle)
+		v.Metrics = readMetrics(previousCPU)
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		containers, err := c.containers(ctx)
+		agent, containers, err := c.containers(ctx)
 		cancel()
 		if err != nil {
 			v.Arcane = "unavailable"
 			log.Printf("Arcane refresh: %v", err)
 		} else {
 			lastContainers = containers
+			v.AgentID = agent
+			collector.update(c, agent, containers)
 			v.Arcane = "connected"
 			v.UpdatedAt = time.Now()
 		}
@@ -169,7 +121,16 @@ func refresh(s *state, c apiClient) {
 			}
 			nextCloudflare = time.Now().Add(time.Minute)
 		}
+		for i := range lastContainers {
+			// Current stream measurements supersede the summary.
+			if sample := collector.current(lastContainers[i].ID); sample != nil {
+				lastContainers[i].ResourceSample = sample
+			} else if sample := lastContainers[i].ResourceSample; sample != nil && time.Since(sample.SampleTime) > 2*time.Minute {
+				lastContainers[i].ResourceSample = nil
+			}
+		}
 		v.Apps = buildApps(lastContainers, routes, c.cfg)
+		v.Resources = resources(lastContainers)
 		s.set(v)
 		time.Sleep(5 * time.Second)
 	}
@@ -294,8 +255,9 @@ func main() {
 	if cfg.CFAccount != "" && cfg.CFToken != "" {
 		cfState = "connecting"
 	}
-	s := &state{value: snapshot{Name: cfg.Name, LANHost: cfg.LANHost, TailscaleHost: cfg.TailscaleHost, Apps: []app{}, Arcane: "connecting", Cloudflare: cfState}}
-	go refresh(s, newAPI(cfg))
+	s := &state{value: snapshot{Name: cfg.Name, LANHost: cfg.LANHost, TailscaleHost: cfg.TailscaleHost, Apps: []app{}, Resources: []resourceRow{}, Hardware: readHardware(), Arcane: "connecting", Cloudflare: cfState}}
+	client := newAPI(cfg)
+	go refresh(s, client)
 	static, err := fs.Sub(assets, "web")
 	if err != nil {
 		log.Fatal(err)
@@ -303,6 +265,37 @@ func main() {
 	icons := &iconStore{entries: make(map[string]cachedIcon), client: newAPI(cfg).http}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/snapshot", func(w http.ResponseWriter, r *http.Request) { jsonResponse(w, s.get()) })
+	mux.HandleFunc("GET /api/history/{id}", func(w http.ResponseWriter, r *http.Request) {
+		v := s.get()
+		id := r.PathValue("id")
+		found := false
+		for _, row := range v.Resources {
+			if row.ID == id {
+				found = true
+				break
+			}
+		}
+		if !found || v.AgentID == "" {
+			http.NotFound(w, r)
+			return
+		}
+		window := r.URL.Query().Get("range")
+		if window == "" {
+			window = "1h"
+		}
+		switch window {
+		case "1h", "6h", "24h", "7d":
+		default:
+			http.Error(w, "invalid history range", 400)
+			return
+		}
+		data, err := client.containerHistory(r.Context(), v.AgentID, id, window)
+		if err != nil {
+			http.Error(w, "container history unavailable", 502)
+			return
+		}
+		jsonResponse(w, data)
+	})
 	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) { stream(s, w, r) })
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /icons/{name}", icons.serve)

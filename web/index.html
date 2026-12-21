@@ -24,16 +24,30 @@
     </div>
   </header>
   <main>
-    <section class="overview" aria-label="Server overview">
+    <nav class="page-tabs" aria-label="Dashboard sections">
+      <button type="button" :class="overviewTabClass" :aria-pressed="onOverview" @click="showOverview">Overview</button>
+      <button type="button" :class="resourcesTabClass" :aria-pressed="onResources" @click="showResources">Resources</button>
+    </nav>
+    <section class="overview" x-show="onOverview" aria-label="Server overview">
       <div class="overview-heading"><div><h2>Overview</h2><p x-text="summary"></p></div><div class="time" x-text="clock"></div></div>
       <div class="metrics">
-        <article class="metric"><span>CPU</span><strong x-text="cpuText"></strong><div class="meter"><div :style="cpuBar"></div></div><small>Processor usage</small></article>
+        <article class="metric"><span>CPU</span><strong x-text="cpuText"></strong><div class="meter"><div :style="cpuBar"></div></div><small x-text="cpuSubtext"></small></article>
         <article class="metric"><span>Memory</span><strong x-text="memoryText"></strong><div class="meter"><div :style="memoryBar"></div></div><small x-text="memoryTotal"></small></article>
         <article class="metric"><span>Storage</span><strong x-text="storageText"></strong><div class="meter"><div :style="storageBar"></div></div><small x-text="storageTotal"></small></article>
-        <article class="metric uptime"><span>Uptime</span><strong x-text="uptimeText"></strong><small>Since last boot</small></article>
+        <article class="metric uptime"><span>Uptime</span><strong x-text="uptimeText"></strong><small x-text="uptimeSubtext"></small></article>
+      </div>
+      <div class="hardware-panel">
+        <div class="hardware-heading"><span class="device-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h6v6H9zM9 2v2m6-2v2M9 20v2m6-2v2M2 9h2m-2 6h2m16-6h2m-2 6h2"/></svg></span><div><h3 x-text="deviceName"></h3><p x-text="snapshot.hardware.cpuModel || 'Processor information unavailable'"></p></div></div>
+        <div class="hardware-facts">
+          <div><span>Architecture</span><strong x-text="architectureText"></strong></div>
+          <div><span>Operating system</span><strong x-text="osText"></strong></div>
+          <div><span>Kernel</span><strong x-text="kernelText"></strong></div>
+          <div><span>CPU temperature</span><strong x-text="temperatureText"></strong></div>
+          <template x-for="battery in batteryRows" :key="battery.name"><div><span>Battery</span><strong x-text="battery.label"></strong></div></template>
+        </div>
       </div>
     </section>
-    <section class="applications" aria-label="Applications">
+    <section class="applications" x-show="onOverview" aria-label="Applications">
       <div class="section-header"><div><h2>Applications <span class="count" x-text="snapshot.apps.length"></span></h2><p>Automatically discovered from Arcane</p></div>
         <div class="controls">
           <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.5 4.5"/></svg><input type="search" x-model="query" placeholder="Search apps" aria-label="Search applications"></div>
@@ -49,7 +63,11 @@
               <div class="app-title"><h3 x-text="item.name"></h3><p x-text="item.projectText"></p></div>
               <span class="app-state" :class="item.stateClass"><span class="dot"></span><span x-text="item.stateText"></span></span>
             </div>
-            <div class="app-details"><span x-text="item.portText"></span><span x-text="item.resourceText"></span></div>
+            <div class="app-details"><span x-text="item.portText"></span><button class="metrics-link" type="button" @click="openResource(item.id)">Metrics ↗</button></div>
+            <div class="app-resource-grid">
+              <div><span>CPU</span><strong x-text="item.cpuText"></strong></div>
+              <div><span>RAM</span><strong x-text="item.memoryText"></strong></div>
+            </div>
             <div class="app-actions">
               <a class="open-button" :href="item.href" x-show="item.hasLink" target="_blank" rel="noopener noreferrer"><span>Open</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
               <span class="no-link" x-show="item.noLink" x-text="item.noLinkText"></span>
@@ -59,6 +77,52 @@
         </template>
       </div>
       <div class="empty" x-show="empty"><div class="empty-icon">＋</div><h3 x-text="emptyTitle"></h3><p x-text="emptyDescription"></p></div>
+    </section>
+    <section class="resources" x-show="onResources" aria-label="Resources">
+      <div class="overview-heading"><div><h2>Resources</h2><p>Live container usage and host hardware</p></div><span class="connection" :class="sampleClass"><span class="dot"></span><span x-text="sampleStatus"></span></span></div>
+      <div class="resource-summary">
+        <article class="metric"><span>Host CPU</span><strong x-text="cpuText"></strong><div class="meter"><div :style="cpuBar"></div></div><small x-text="loadText"></small></article>
+        <article class="metric"><span>Container memory</span><strong x-text="containerMemoryText"></strong><div class="meter"><div :style="containerMemoryBar"></div></div><small x-text="containerMemoryCaption"></small></article>
+        <article class="metric"><span>Top CPU consumer</span><strong class="consumer-name" x-text="topCPUName"></strong><small x-text="topCPUValue"></small></article>
+        <article class="metric"><span>Top memory consumer</span><strong class="consumer-name" x-text="topRAMName"></strong><small x-text="topRAMValue"></small></article>
+      </div>
+      <div class="resource-heading"><div><h3>Containers <span class="count" x-text="resourceCount"></span></h3><p>CPU percentages use 100% per logical core. Disk and network values are transfer rates.</p></div><div class="controls"><div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.5 4.5"/></svg><input type="search" x-model="resourceQuery" placeholder="Find a container" aria-label="Search containers"></div><select x-model="sortBy" aria-label="Sort resources"><option value="cpu">CPU usage</option><option value="memory">Memory usage</option><option value="network">Network activity</option><option value="disk">Disk activity</option><option value="name">Name</option></select></div></div>
+      <div class="table-wrap">
+        <table class="resource-table">
+          <thead><tr><th>Container</th><th>Status</th><th>CPU</th><th>RAM</th><th>Network ↓ / ↑</th><th>Disk R / W</th><th>PIDs</th><th></th></tr></thead>
+          <tbody>
+            <template x-for="row in resourceRows" :key="row.id">
+              <tr :class="row.rowClass">
+                <td><strong x-text="row.name"></strong><small x-text="row.image"></small></td>
+                <td><span class="app-state" :class="row.stateClass"><span class="dot"></span><span x-text="row.stateText"></span></span></td>
+                <td><div class="table-measure"><strong x-text="row.cpuText"></strong><div class="meter"><div :style="row.cpuBar"></div></div></div></td>
+                <td><div class="table-measure"><strong x-text="row.memoryText"></strong><div class="meter"><div :style="row.memoryBar"></div></div></div></td>
+                <td><div class="rate-pair"><span x-text="row.rx"></span><span x-text="row.tx"></span></div></td>
+                <td><div class="rate-pair"><span x-text="row.read"></span><span x-text="row.write"></span></div></td>
+                <td x-text="row.pids"></td>
+                <td><button class="subtle-button" type="button" @click="openResource(row.id)" :aria-label="row.detailsLabel">Details</button></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <div class="empty-table" x-show="noResourceRows">No matching containers.</div>
+      </div>
+      <section class="history-panel" x-show="hasSelection" aria-label="Container history">
+        <div class="resource-heading"><div><h3 x-text="selectedName"></h3><p x-text="historyCaption"></p></div><div class="controls"><select x-model="historyRange" aria-label="History range"><option value="1h">Last hour</option><option value="6h">Last 6 hours</option><option value="24h">Last day</option><option value="7d">Last 7 days</option></select><button class="subtle-button" type="button" @click="closeResource">Close</button></div></div>
+        <div class="notice" x-show="historyError" x-text="historyError"></div>
+        <div class="chart-grid" x-show="hasHistory">
+          <article class="chart-card"><div class="chart-title"><div><span>CPU usage</span><strong x-text="historyCPUValue"></strong></div><small x-text="historyCPUAverage"></small></div><div class="chart-label" x-text="cpuChartMax"></div><svg class="history-chart" viewBox="0 0 320 112" preserveAspectRatio="none" aria-label="Recorded CPU history"><path class="chart-gridlines" d="M0 14H320M0 49H320M0 84H320M0 111H320"/><polyline class="chart-line" :points="cpuChartPoints"/></svg><div class="chart-axis"><span x-text="historyStart"></span><span x-text="historyEnd"></span></div></article>
+          <article class="chart-card"><div class="chart-title"><div><span>Memory usage</span><strong x-text="historyRAMValue"></strong></div><small x-text="historyRAMAverage"></small></div><div class="chart-label" x-text="ramChartMax"></div><svg class="history-chart ram-chart" viewBox="0 0 320 112" preserveAspectRatio="none" aria-label="Recorded memory history"><path class="chart-gridlines" d="M0 14H320M0 49H320M0 84H320M0 111H320"/><polyline class="chart-line" :points="ramChartPoints"/></svg><div class="chart-axis"><span x-text="historyStart"></span><span x-text="historyEnd"></span></div></article>
+        </div>
+      </section>
+      <div class="resource-heading system-heading"><div><h3>Host hardware</h3><p x-text="hardwareHeading"></p></div><span class="muted" x-text="temperatureText"></span></div>
+      <div class="system-grid">
+        <article class="system-card"><h4>CPU cores</h4><p x-text="architectureText"></p>
+          <div class="core-grid"><template x-for="core in coreRows" :key="core.id"><div class="core-item"><div><span x-text="core.label"></span><strong x-text="core.usageText"></strong></div><div class="meter"><div :style="core.bar"></div></div><small x-text="core.freq"></small></div></template></div>
+        </article>
+        <article class="system-card"><h4>Memory &amp; storage</h4><p>Host filesystem and swap</p><div class="system-fact"><span>RAM available</span><strong x-text="memoryAvailableText"></strong></div><div class="system-fact"><span>Swap</span><strong x-text="swapText"></strong></div><div class="system-fact"><span>Disk available</span><strong x-text="diskAvailableText"></strong></div><div class="system-fact"><span>CPU load (1 / 5 / 15 min)</span><strong x-text="loadText"></strong></div></article>
+        <article class="system-card" x-show="hasSensors"><h4>Thermal sensors</h4><p>Kernel-reported temperatures</p><div class="sensor-list"><template x-for="sensor in sensorRows" :key="sensor.key"><div class="system-fact"><span x-text="sensor.name"></span><strong x-text="sensor.label"></strong></div></template></div></article>
+      </div>
     </section>
     <footer><span><span class="dot" :class="arcaneDot"></span> Arcane <span x-text="snapshot.arcane"></span></span><span><span class="dot" :class="cloudflareDot"></span> Cloudflare <span x-text="cloudflareLabel"></span></span><span class="footer-mode" x-text="modeLabel"></span></footer>
   </main>

@@ -8,13 +8,14 @@ A small, self-hosted applications dashboard for a Linux home server. Built for a
 - Discover containers from Arcane automatically, including their status, Compose project, icon, published ports, and available resource samples.
 - Open applications via the local network, Tailscale MagicDNS, or Cloudflare Tunnel.
 - Discover public hostnames from the local cloudflared connector, with optional Cloudflare API fallback.
-- View host CPU, available memory, storage, and uptime.
+- View host CPU, per-core load and frequency, available memory, swap, storage, temperature, battery status (where available), and uptime.
+- Inspect live per-container CPU, RAM, network and disk activity, process counts, and recorded CPU/RAM history in the Resources view.
 - Live updates via server-sent events, responsive layout, search, and remembered theme.
 - One executable and one container. Go serves embedded HTML, CSS, and Alpine.js; the frontend has no build step or runtime dependency on a CDN.
 
 ## Quick start
 
-Requirements: Docker Engine, Compose, and a running Arcane instance. In Arcane, create a scoped API key with `environments:list`, `containers:list`, and `containers:read` permissions. The dashboard only reads container and environment metadata.
+Requirements: Docker Engine, Compose, and a running Arcane instance. In Arcane, create a scoped API key with `environments:list`, `containers:list`, and `containers:read` permissions. The dashboard uses the same read-only key for container metadata, live container metrics, and recorded metric history.
 
 ```sh
 git clone https://github.com/vapenyk/lavender-dashboard.git
@@ -92,13 +93,17 @@ Lavender Dashboard (Go)
         +---- Linux /proc (host statistics)
 ```
 
-Application state is cached in memory and refreshed about every five seconds. Cloudflare routes refresh once per minute, using the local connector first. Discovery failures preserve the previous successful application list and show the connection state in the UI.
+Application state is cached in memory and refreshed about every five seconds. A persistent Arcane WebSocket subscription supplies live resource measurements for running containers. If the stream is unavailable, the dashboard falls back to recorded Arcane metrics and labels them as historical samples. The Resources view queries recorded history on demand for the selected container and time range. CPU is reported using Docker's convention of 100% per logical core; host CPU is displayed as an average over all active cores.
 
-Run on a private LAN or tailnet. If publishing the dashboard to the internet, put an authenticated access layer in front of it. The dashboard has no built-in login in v0.1. It exposes metadata and links, and its API keys never leave the backend. It does not need a Docker socket mount.
+Host model, CPU identification, core count, OS, kernel, sensor names and frequencies are discovered from Linux's procfs/sysfs and host OS metadata. The read-only bind mounts in Compose expose host sysfs and OS release information. Missing sensors and unsupported hardware fields are shown as unavailable.
+
+Cloudflare routes refresh once per minute, using the local connector first. Discovery failures preserve the previous successful application list and show the connection state in the UI.
+
+Run on a private LAN or tailnet. If publishing the dashboard to the internet, put an authenticated access layer in front of it. The dashboard has no built-in login in the current version. It exposes metadata and links, and its API keys never leave the backend. It does not need a Docker socket mount.
 
 ## Development
 
-The standard Go toolchain performs the only build step. The frontend is embedded directly in the binary.
+The standard Go toolchain (Go 1.26 or newer) performs the only build step. The frontend is embedded directly in the binary.
 
 ```sh
 go test ./...

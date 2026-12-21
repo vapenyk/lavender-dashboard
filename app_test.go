@@ -64,7 +64,7 @@ func TestArcanePagination(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	containers, err := newAPI(config{ArcaneURL: server.URL, ArcaneKey: "test-key"}).containers(context.Background())
+	_, containers, err := newAPI(config{ArcaneURL: server.URL, ArcaneKey: "test-key"}).containers(context.Background())
 	if err != nil || len(containers) != 2 {
 		t.Fatalf("containers: %v, %v", containers, err)
 	}

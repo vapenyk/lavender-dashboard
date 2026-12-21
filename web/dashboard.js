@@ -2,7 +2,7 @@ document.addEventListener("alpine:init", () => {
   const currentHost = window.location.hostname;
   const initial = {
     name: "Lavender", lanHost: "lavender.local", tailscaleHost: "",
-    apps: [], metrics: {}, arcane: "connecting", cloudflare: "not configured"
+    apps: [], resources: [], hardware: {}, metrics: {}, arcane: "connecting", cloudflare: "not configured"
   };
 
   const storage = {
@@ -16,6 +16,15 @@ document.addEventListener("alpine:init", () => {
     return Math.round(bytes / 1048576) + " MiB";
   };
 
+  const formatCPU = value => Number.isFinite(value) ? value.toFixed(1) + "%" : "—";
+  const formatRate = value => {
+    if (!Number.isFinite(value)) return "—";
+    if (value >= 1048576) return (value / 1048576).toFixed(1) + " MiB/s";
+    if (value >= 1024) return (value / 1024).toFixed(1) + " KiB/s";
+    return Math.round(value) + " B/s";
+  };
+  const textPercent = value => Number.isFinite(value) ? value.toFixed(0) + "%" : "—";
+  const width = value => "width:" + (Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0) + "%";
   const percent = (used, total) => total > 0 ? Math.max(0, Math.min(100, used / total * 100)) : 0;
 
   function detectMode(snapshot) {
@@ -76,6 +85,8 @@ document.addEventListener("alpine:init", () => {
       stateClass: running ? "online" : "offline",
       portText: ports.length ? "TCP " + [...new Set(ports)].join(", ") : app.publicUrls?.length ? "Tunnel" : "Internal service",
       resourceText: resources.join(" · "),
+      cpuText: formatCPU(app.cpu),
+      memoryText: formatBytes(app.memory),
       href: primary?.href || "",
       hasLink: !!primary,
       noLink: !primary,
@@ -85,6 +96,53 @@ document.addEventListener("alpine:init", () => {
     };
   }
 
+  function resourceView(row, snapshot, selected) {
+    const sample = row.sample || {};
+    const cores = snapshot.hardware.cores || snapshot.metrics.cores?.length;
+    return {
+      ...row,
+      stateText: row.state ? row.state[0].toUpperCase() + row.state.slice(1) : "Unknown",
+      stateClass: row.state === "running" ? "online" : "",
+      rowClass: row.id === selected ? "selected" : "",
+      cpuText: formatCPU(sample.cpuPercent),
+      memoryText: formatBytes(sample.memoryUsageBytes),
+      cpuBar: width(cores ? sample.cpuPercent / cores : NaN),
+      memoryBar: width(percent(sample.memoryUsageBytes, sample.memoryLimitBytes || snapshot.metrics.memoryTotal)),
+      rx: formatRate(sample.networkRxBytesPerSecond),
+      tx: formatRate(sample.networkTxBytesPerSecond),
+      read: formatRate(sample.blockReadBytesPerSecond),
+      write: formatRate(sample.blockWriteBytesPerSecond),
+      pids: Number.isFinite(sample.pids) ? String(sample.pids) : "—",
+      detailsLabel: "View metrics for " + row.name
+    };
+  }
+
+  const measurement = (row, key) => {
+    const s = row.sample || {};
+    if (key === "cpu") return s.cpuPercent ?? -1;
+    if (key === "memory") return s.memoryUsageBytes ?? -1;
+    if (key === "network") return s.networkRxBytesPerSecond == null && s.networkTxBytesPerSecond == null ? -1 : (s.networkRxBytesPerSecond || 0) + (s.networkTxBytesPerSecond || 0);
+    if (key === "disk") return s.blockReadBytesPerSecond == null && s.blockWriteBytesPerSecond == null ? -1 : (s.blockReadBytesPerSecond || 0) + (s.blockWriteBytesPerSecond || 0);
+    return -1;
+  };
+
+  function chart(history, key) {
+    const records = history?.points || [];
+    const valid = records.filter(p => Number.isFinite(p[key]) && Number.isFinite(Date.parse(p.timestamp)));
+    if (!valid.length) return { points: "", max: 0, average: null, latest: null };
+    const values = valid.map(p => p[key]);
+    const max = Math.max(key === "cpuPercent" ? 1 : 1048576, Math.ceil(Math.max(...values) * 1.12));
+    const start = Date.parse(history.from) || Date.parse(valid[0].timestamp);
+    const end = Date.parse(history.to) || Date.parse(valid[valid.length - 1].timestamp);
+    const range = Math.max(1, end - start);
+    const points = valid.map(p => {
+      const x = Math.min(320, Math.max(0, (Date.parse(p.timestamp) - start) / range * 320));
+      const y = 111 - p[key] / max * 97;
+      return x.toFixed(2) + "," + y.toFixed(2);
+    }).join(" ");
+    return { points, max, average: values.reduce((a, b) => a + b, 0) / values.length, latest: values[values.length - 1] };
+  }
+
   Alpine.data("dashboard", () => ({
     snapshot: initial,
     query: "",
@@ -92,6 +150,16 @@ document.addEventListener("alpine:init", () => {
     theme: storage.get("lavender-theme", "dark"),
     clock: "",
     connected: false,
+    page: "overview",
+    resourceQuery: "",
+    sortBy: "cpu",
+    selectedID: "",
+    historyRange: "1h",
+    history: null,
+    historyError: "",
+    historyLoading: false,
+    historyRequest: 0,
+    historyTimer: null,
     eventSource: null,
     clockTimer: null,
 
@@ -100,6 +168,8 @@ document.addEventListener("alpine:init", () => {
       this.tick();
       this.clockTimer = setInterval(() => this.tick(), 30000);
       this.$watch("mode", value => storage.set("lavender-mode", value));
+      this.$watch("historyRange", () => { if (this.selectedID) this.loadHistory(); });
+      this.historyTimer = setInterval(() => { if (this.selectedID && this.page === "resources") this.loadHistory(); }, 30000);
       fetch("/api/snapshot", { cache: "no-store" }).then(r => r.json()).then(data => { this.snapshot = data; }).catch(() => {});
       this.eventSource = new EventSource("/api/events");
       this.eventSource.onmessage = event => {
@@ -110,7 +180,7 @@ document.addEventListener("alpine:init", () => {
       };
       this.eventSource.onerror = () => { this.connected = false; };
     },
-    destroy() { this.eventSource?.close(); clearInterval(this.clockTimer); },
+    destroy() { this.eventSource?.close(); clearInterval(this.clockTimer); clearInterval(this.historyTimer); },
     tick() { this.clock = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date()); },
     toggleTheme() {
       this.theme = this.theme === "dark" ? "light" : "dark";
@@ -120,6 +190,107 @@ document.addEventListener("alpine:init", () => {
     fallbackIcon(event) {
       if (!event.target.src.endsWith("/fallback.svg")) event.target.src = "/fallback.svg";
     },
+    showOverview() { this.page = "overview"; },
+    showResources() { this.page = "resources"; },
+    openResource(id) {
+      this.page = "resources";
+      this.selectedID = id;
+      this.history = null;
+      this.historyError = "";
+      this.loadHistory();
+      this.$nextTick(() => document.querySelector(".history-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+    },
+    closeResource() { this.selectedID = ""; this.history = null; this.historyError = ""; this.historyRequest++; },
+    async loadHistory() {
+      const id = this.selectedID;
+      const sequence = ++this.historyRequest;
+      this.historyLoading = true;
+      try {
+        const response = await fetch("/api/history/" + encodeURIComponent(id) + "?range=" + encodeURIComponent(this.historyRange), { cache: "no-store" });
+        if (!response.ok) throw Error("Arcane history unavailable (" + response.status + ")");
+        const data = await response.json();
+        if (sequence !== this.historyRequest) return;
+        this.history = data;
+        this.historyError = data.enabled ? "" : "Resource history is disabled in Arcane.";
+      } catch (err) {
+        if (sequence === this.historyRequest) this.historyError = err.message;
+      } finally {
+        if (sequence === this.historyRequest) this.historyLoading = false;
+      }
+    },
+    get onOverview() { return this.page === "overview"; },
+    get onResources() { return this.page === "resources"; },
+    get overviewTabClass() { return this.onOverview ? "active" : ""; },
+    get resourcesTabClass() { return this.onResources ? "active" : ""; },
+    get deviceName() { return this.snapshot.hardware.model || this.snapshot.name; },
+    get architectureText() {
+      const h = this.snapshot.hardware;
+      return [h.architecture, h.cores ? h.cores + " logical cores" : ""].filter(Boolean).join(" · ") || "—";
+    },
+    get osText() { return this.snapshot.hardware.os || "—"; },
+    get kernelText() { return this.snapshot.hardware.kernel || "—"; },
+    get hardwareHeading() { return [this.snapshot.hardware.cpuModel, this.snapshot.hardware.architecture].filter(Boolean).join(" · ") || "Host hardware"; },
+    get temperatureText() { return Number.isFinite(this.snapshot.metrics.cpuTemperature) ? this.snapshot.metrics.cpuTemperature.toFixed(1) + " °C" : "Unavailable"; },
+    get cpuSubtext() {
+      return Number.isFinite(this.snapshot.metrics.cpuTemperature) ? this.temperatureText + " · " + (this.snapshot.hardware.cores || this.snapshot.metrics.cores?.length || 0) + " cores" : "Processor usage";
+    },
+    get uptimeSubtext() { return this.snapshot.hardware.os || "Since last boot"; },
+    get batteryRows() {
+      return (this.snapshot.metrics.batteries || []).map(b => ({
+        ...b, label: (Number.isFinite(b.capacity) ? b.capacity.toFixed(0) + "% · " : "") + (b.status || "Unknown")
+      }));
+    },
+    get loadText() { return this.snapshot.metrics.load?.length ? this.snapshot.metrics.load.map(v => v.toFixed(2)).join(" / ") : "—"; },
+    get memoryAvailableText() { return formatBytes(this.snapshot.metrics.memoryAvailable); },
+    get swapText() { return formatBytes(this.snapshot.metrics.swapUsed) + " / " + formatBytes(this.snapshot.metrics.swapTotal); },
+    get diskAvailableText() { return formatBytes(this.snapshot.metrics.diskAvailable); },
+    get coreRows() { return (this.snapshot.metrics.cores || []).map(c => ({
+      ...c, label: "Core " + c.id, usageText: textPercent(c.usage), bar: width(c.usage),
+      freq: Number.isFinite(c.currentMHz) ? Math.round(c.currentMHz) + " MHz" + (c.maximumMHz ? " / " + Math.round(c.maximumMHz) : "") : "Frequency unavailable"
+    })); },
+    get sensorRows() { return (this.snapshot.metrics.sensors || []).map((s, i) => ({ ...s, key: s.name + i, label: s.temp.toFixed(1) + " °C" })); },
+    get hasSensors() { return this.sensorRows.length > 0; },
+    get resourceCount() { return this.snapshot.resources.length; },
+    get resourceRows() {
+      const q = this.resourceQuery.toLowerCase().trim();
+      return this.snapshot.resources.filter(r => [r.name, r.image, r.project].join(" ").toLowerCase().includes(q))
+        .sort((a, b) => this.sortBy === "name" ? a.name.localeCompare(b.name) : measurement(b, this.sortBy) - measurement(a, this.sortBy) || a.name.localeCompare(b.name))
+        .map(r => resourceView(r, this.snapshot, this.selectedID));
+    },
+    get noResourceRows() { return this.resourceRows.length === 0; },
+    get measuredRows() { return this.snapshot.resources.filter(r => r.sample); },
+    get containerMemory() { return this.measuredRows.reduce((sum, r) => sum + (r.sample.memoryUsageBytes || 0), 0); },
+    get containerMemoryText() { return this.measuredRows.length ? formatBytes(this.containerMemory) : "—"; },
+    get containerMemoryBar() { return width(percent(this.containerMemory, this.snapshot.metrics.memoryTotal)); },
+    get containerMemoryCaption() { return this.measuredRows.length + " sampled containers"; },
+    get topCPU() { return this.measuredRows.filter(r => Number.isFinite(r.sample.cpuPercent)).sort((a,b) => b.sample.cpuPercent - a.sample.cpuPercent)[0]; },
+    get topRAM() { return this.measuredRows.filter(r => Number.isFinite(r.sample.memoryUsageBytes)).sort((a,b) => b.sample.memoryUsageBytes - a.sample.memoryUsageBytes)[0]; },
+    get topCPUName() { return this.topCPU?.name || "—"; },
+    get topCPUValue() { return formatCPU(this.topCPU?.sample.cpuPercent); },
+    get topRAMName() { return this.topRAM?.name || "—"; },
+    get topRAMValue() { return formatBytes(this.topRAM?.sample.memoryUsageBytes); },
+    get sampleStatus() { return this.measuredRows.some(r => r.sample.source === "live") ? "Live samples" : this.measuredRows.length ? "Recorded samples" : "Waiting for metrics"; },
+    get sampleClass() { return this.measuredRows.some(r => r.sample.source === "live") ? "online" : "offline"; },
+    get hasSelection() { return !!this.selectedID; },
+    get selectedName() { return this.snapshot.resources.find(r => r.id === this.selectedID)?.name || "Container history"; },
+    get hasHistory() { return (this.history?.points || []).length > 0; },
+    get historyCaption() {
+      if (this.historyLoading && !this.hasHistory) return "Loading recorded metrics…";
+      if (!this.hasHistory) return "No recorded metrics in this time range.";
+      return this.history.points.length + " recorded samples · " + (this.history.bucketSeconds || this.history.sampleIntervalSeconds || 0) + "s intervals";
+    },
+    get cpuChart() { return chart(this.history, "cpuPercent"); },
+    get ramChart() { return chart(this.history, "memoryUsedBytes"); },
+    get cpuChartPoints() { return this.cpuChart.points; },
+    get ramChartPoints() { return this.ramChart.points; },
+    get cpuChartMax() { return formatCPU(this.cpuChart.max); },
+    get ramChartMax() { return formatBytes(this.ramChart.max); },
+    get historyCPUValue() { return formatCPU(this.cpuChart.latest); },
+    get historyCPUAverage() { return "Avg " + formatCPU(this.cpuChart.average); },
+    get historyRAMValue() { return formatBytes(this.ramChart.latest); },
+    get historyRAMAverage() { return "Avg " + formatBytes(this.ramChart.average); },
+    get historyStart() { return this.history?.from ? new Date(this.history.from).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : ""; },
+    get historyEnd() { return this.history?.to ? new Date(this.history.to).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : ""; },
     get visibleApps() {
       const term = this.query.trim().toLowerCase();
       return this.snapshot.apps.filter(app => [app.name, app.project, app.image].join(" ").toLowerCase().includes(term))

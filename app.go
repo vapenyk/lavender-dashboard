@@ -40,10 +40,8 @@ type container struct {
 			IPAddress         string
 		}
 	}
-	ResourceSample *struct {
-		CPUPercent       float64
-		MemoryUsageBytes uint64
-	}
+	ResourceSample *resourceSample
+	Hidden         bool
 }
 
 type app struct {
@@ -99,7 +97,11 @@ func listArcane[T any](ctx context.Context, c apiClient, path string) ([]T, erro
 	var results []T
 	for start := 0; ; {
 		var p page[T]
-		address := fmt.Sprintf("%s/api/%s?start=%d&limit=100", strings.TrimRight(c.cfg.ArcaneURL, "/"), path, start)
+		separator := "?"
+		if strings.Contains(path, "?") {
+			separator = "&"
+		}
+		address := fmt.Sprintf("%s/api/%s%sstart=%d&limit=100", strings.TrimRight(c.cfg.ArcaneURL, "/"), path, separator, start)
 		if err := c.get(ctx, address, "X-Api-Key", c.cfg.ArcaneKey, &p); err != nil {
 			return nil, err
 		}
@@ -117,9 +119,9 @@ func listArcane[T any](ctx context.Context, c apiClient, path string) ([]T, erro
 	}
 }
 
-func (c apiClient) containers(ctx context.Context) ([]container, error) {
+func (c apiClient) containers(ctx context.Context) (string, []container, error) {
 	if c.cfg.ArcaneKey == "" {
-		return nil, fmt.Errorf("Arcane API key is missing")
+		return "", nil, fmt.Errorf("Arcane API key is missing")
 	}
 	agent := c.cfg.AgentID
 	if agent == "" {
@@ -129,7 +131,7 @@ func (c apiClient) containers(ctx context.Context) ([]container, error) {
 		}
 		envs, err := listArcane[environment](ctx, c, "agents")
 		if err != nil {
-			return nil, err
+			return "", nil, err
 		}
 		for _, env := range envs {
 			if env.LocalDockerEnabled {
@@ -141,10 +143,11 @@ func (c apiClient) containers(ctx context.Context) ([]container, error) {
 			agent = envs[0].ID
 		}
 		if agent == "" {
-			return nil, fmt.Errorf("set ARCANE_AGENT_ID to select an environment")
+			return "", nil, fmt.Errorf("set ARCANE_AGENT_ID to select an environment")
 		}
 	}
-	return listArcane[container](ctx, c, "agents/"+url.PathEscape(agent)+"/containers")
+	rows, err := listArcane[container](ctx, c, "agents/"+url.PathEscape(agent)+"/containers?includeHidden=true&includeInternal=true")
+	return agent, rows, err
 }
 
 // cloudflared exposes its active ingress configuration on the internal
@@ -410,7 +413,7 @@ func buildApps(containers []container, routes []route, cfg config) []app {
 	}
 	for _, c := range containers {
 		l := c.Labels
-		if l["lavender.hidden"] == "true" || l["com.getarcaneapp.arcane.hidden"] == "true" {
+		if c.Hidden || l["lavender.hidden"] == "true" || l["com.getarcaneapp.arcane.hidden"] == "true" {
 			continue
 		}
 		name := containerName(c)
@@ -434,7 +437,7 @@ func buildApps(containers []container, routes []route, cfg config) []app {
 			a.IconDark = "/icons/tailscale-light.svg"
 		}
 		if c.ResourceSample != nil {
-			a.CPU = &c.ResourceSample.CPUPercent
+			a.CPU = c.ResourceSample.CPUPercent
 			a.Memory = &c.ResourceSample.MemoryUsageBytes
 		}
 		for _, p := range c.Ports {
