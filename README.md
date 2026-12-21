@@ -136,7 +136,11 @@ See all versions on the [releases page](https://github.com/vapenyk/lavender-dash
 
 ## Development
 
-Go serves an embedded HTML, CSS and Alpine.js frontend. The production Docker image runs a single static Go binary.
+Go serves an embedded HTML, Basecoat CSS and Alpine.js frontend. The production Docker image runs a single static Go binary.
+
+The dashboard has a compact application launcher, detailed Resources, Power and Sensors pages, and a responsive bottom navigation dock on mobile. Tap an app to open it. The details button, right-click or touch-and-hold open its resource metrics and available LAN, Tailscale and public links. Swipe horizontally on the mobile dock to switch pages. The light and dark themes and connection preferences are stored in the browser.
+
+The precompiled [Basecoat CSS](https://basecoatui.com/) 1.4.9 stylesheet, Alpine.js and [Fixel Text](https://github.com/MacPaw/Fixel) font files are included in `frontend/vendor/`, together with their licenses. The interface uses local assets and requires no frontend build or runtime CDN dependency.
 
 ### Project layout
 
@@ -155,7 +159,7 @@ backend/
     sensors/         Hardware sensors and thermal zones
     sysfs/           Linux sysfs readers
     httpclient/      Shared HTTP transport and JSON requests
-frontend/            HTML, CSS, Alpine.js and embedded assets
+frontend/            HTML, Basecoat CSS, Alpine.js, Fixel and embedded assets
 go.mod               Shared Go module
 ```
 

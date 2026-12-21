@@ -1,5 +1,6 @@
 document.addEventListener("alpine:init", () => {
   const currentHost = window.location.hostname;
+  const pages = ["overview", "resources", "power", "sensors"];
   const initial = {
     name: "Lavender", lanHost: "lavender.local", tailscaleHost: "",
     apps: [], managers: [], resources: [], hardware: {}, metrics: {}, power: {}, gpus: [], sensors: [], docker: "connecting", cloudflare: "not configured"
@@ -26,7 +27,7 @@ document.addEventListener("alpine:init", () => {
   };
   const textPercent = value => Number.isFinite(value) ? value.toFixed(0) + "%" : "—";
   const width = value => "width:" + (Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0) + "%";
-  const percent = (used, total) => total > 0 ? Math.max(0, Math.min(100, used / total * 100)) : 0;
+  const percent = (used, total) => Number.isFinite(used) && total > 0 ? Math.max(0, Math.min(100, used / total * 100)) : 0;
 
   const sensorKinds = {
     temperature: "Temperature", fan: "Fan speed", voltage: "Voltage", current: "Current",
@@ -234,6 +235,13 @@ document.addEventListener("alpine:init", () => {
     theme: storage.get("lavender-theme", "dark"),
     lastManager: storage.get("lavender-manager", ""),
     clock: "",
+    greeting: "",
+    appDetailID: "",
+    appPress: null,
+    appPressTimer: null,
+    suppressAppClick: 0,
+    swipeStart: null,
+    suppressNavClick: 0,
     connected: false,
     page: "overview",
     resourceQuery: "",
@@ -250,7 +258,8 @@ document.addEventListener("alpine:init", () => {
     clockTimer: null,
 
     init() {
-      document.documentElement.dataset.theme = this.theme;
+      this.applyTheme();
+      this.navigateFromHash();
       this.tick();
       this.clockTimer = setInterval(() => this.tick(), 30000);
       this.$watch("mode", value => storage.set("lavender-mode", value));
@@ -266,11 +275,27 @@ document.addEventListener("alpine:init", () => {
       };
       this.eventSource.onerror = () => { this.connected = false; };
     },
-    destroy() { this.eventSource?.close(); clearInterval(this.clockTimer); clearInterval(this.historyTimer); },
-    tick() { this.clock = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date()); },
+    destroy() {
+      this.eventSource?.close();
+      clearInterval(this.clockTimer);
+      clearInterval(this.historyTimer);
+      this.endAppPress();
+    },
+    tick() {
+      const now = new Date();
+      this.clock = new Intl.DateTimeFormat(undefined, {
+        weekday: "long", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+      }).format(now);
+      const hour = now.getHours();
+      this.greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+    },
+    applyTheme() {
+      document.documentElement.dataset.theme = this.theme;
+      document.documentElement.classList.toggle("dark", this.theme === "dark");
+    },
     toggleTheme() {
       this.theme = this.theme === "dark" ? "light" : "dark";
-      document.documentElement.dataset.theme = this.theme;
+      this.applyTheme();
       storage.set("lavender-theme", this.theme);
     },
     fallbackIcon(event) {
@@ -286,12 +311,97 @@ document.addEventListener("alpine:init", () => {
       this.rememberManager(id);
       event?.target?.closest("details")?.removeAttribute("open");
     },
-    showOverview() { this.page = "overview"; },
-    showResources() { this.page = "resources"; },
-    showPower() { this.page = "power"; },
-    showSensors() { this.page = "sensors"; },
+    navigate(page) {
+      if (!pages.includes(page) || this.page === page) return;
+      this.page = page;
+      if (window.location.hash !== "#" + page) window.location.hash = page;
+      window.scrollTo(0, 0);
+    },
+    navigateFromHash() {
+      const page = window.location.hash.slice(1);
+      this.navigate(pages.includes(page) ? page : "overview");
+    },
+    showOverview() { if (Date.now() > this.suppressNavClick) this.navigate("overview"); },
+    showResources() { if (Date.now() > this.suppressNavClick) this.navigate("resources"); },
+    showPower() { if (Date.now() > this.suppressNavClick) this.navigate("power"); },
+    showSensors() { if (Date.now() > this.suppressNavClick) this.navigate("sensors"); },
+    beginSwipe(event) {
+      this.swipeStart = null;
+      if (!matchMedia("(max-width: 800px)").matches || event.touches.length !== 1) return;
+      const dock = event.currentTarget.classList.contains("mobile-dock");
+      if (!dock && event.target.closest("a, button, input, select, summary, .table-wrap, .history-chart, dialog")) return;
+      const touch = event.touches[0];
+      this.swipeStart = { x: touch.clientX, y: touch.clientY };
+    },
+    cancelSwipe() { this.swipeStart = null; },
+    finishSwipe(event) {
+      const start = this.swipeStart;
+      this.cancelSwipe();
+      if (!start || event.changedTouches.length !== 1) return;
+      const touch = event.changedTouches[0];
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (Math.abs(dx) < 65 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const index = pages.indexOf(this.page) + (dx < 0 ? 1 : -1);
+      if (!pages[index]) return;
+      this.suppressNavClick = Date.now() + 350;
+      this.navigate(pages[index]);
+    },
+    beginAppPress(id, event) {
+      this.endAppPress();
+      if (event.pointerType !== "touch" || !event.isPrimary) return;
+      this.appPress = { x: event.clientX, y: event.clientY };
+      this.appPressTimer = setTimeout(() => {
+        this.suppressAppClick = Date.now() + 900;
+        this.showAppDetails(id);
+        this.endAppPress();
+      }, 500);
+    },
+    moveAppPress(event) {
+      if (this.appPress && Math.hypot(event.clientX - this.appPress.x, event.clientY - this.appPress.y) > 12) {
+        this.endAppPress();
+      }
+    },
+    endAppPress() {
+      clearTimeout(this.appPressTimer);
+      this.appPressTimer = null;
+      this.appPress = null;
+    },
+    activateApp(id, event) {
+      if (Date.now() < this.suppressAppClick) {
+        event.preventDefault();
+        return;
+      }
+      const item = this.snapshot.apps.find(app => app.id === id);
+      if (!item || !viewApp(item, this.snapshot, this.mode, this.theme).hasLink) {
+        event.preventDefault();
+        this.showAppDetails(id);
+      }
+    },
+    showAppDetails(id) {
+      this.appDetailID = id;
+      const dialog = this.$refs.appDialog;
+      if (!dialog.open) dialog.showModal();
+    },
+    closeAppDetails() { this.$refs.appDialog.close(); },
+    appDialogClosed() { this.appDetailID = ""; },
+    dismissBackdrop(event) {
+      if (event.target === this.$refs.appDialog) this.closeAppDetails();
+    },
+    openSelectedResource() {
+      const id = this.appDetailID;
+      this.closeAppDetails();
+      if (id) this.openResource(id);
+    },
+    get selectedApp() {
+      const app = this.snapshot.apps.find(item => item.id === this.appDetailID);
+      return app ? viewApp(app, this.snapshot, this.mode, this.theme) : { links: [] };
+    },
+    get pageTitle() { return this.page[0].toUpperCase() + this.page.slice(1); },
+    get hasSystemPower() { return Number.isFinite(this.snapshot.power?.systemW); },
+    get systemPowerText() { return unit(this.snapshot.power?.systemW, "W"); },
     openResource(id) {
-      this.page = "resources";
+      this.navigate("resources");
       this.selectedID = id;
       this.history = null;
       this.historyError = "";
@@ -463,7 +573,7 @@ document.addEventListener("alpine:init", () => {
     get primaryManagerLabel() { return this.primaryManager ? "Manage · " + this.primaryManager.name : ""; },
     get dockerError() { return this.snapshot.docker === "unavailable"; },
     get connectionClass() { return this.connected && this.snapshot.docker === "connected" ? "online" : "offline"; },
-    get connectionLabel() { return this.connected && this.snapshot.docker === "connected" ? "Connected" : "Connecting"; },
+    get connectionLabel() { return this.connected && this.snapshot.docker === "connected" ? "Connected" : this.dockerError ? "Docker unavailable" : "Connecting"; },
     get summary() { return this.snapshot.apps.filter(a => a.state === "running").length + " running · " + this.snapshot.apps.length + " discovered"; },
     get dockerDot() { return this.snapshot.docker === "connected" ? "online" : "offline"; },
     get cloudflareLabel() { return this.snapshot.cloudflareSource && this.snapshot.cloudflare === "connected" ? "connected · " + this.snapshot.cloudflareSource : this.snapshot.cloudflare; },
