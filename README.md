@@ -146,6 +146,25 @@ See all versions on the [releases page](https://github.com/vapenyk/lavender-dash
 
 Go serves an embedded HTML, CSS and Alpine.js frontend. The production Docker image runs a single static Go binary.
 
+### Project layout
+
+```text
+main.go              Entry point and embedded web assets
+web/                 HTML, CSS and Alpine.js frontend
+internal/
+  dashboard/         Configuration, snapshot refresh and HTTP API
+  arcane/            Arcane client, container discovery and resource history
+  cloudflare/        Cloudflare Tunnel discovery
+  apps/              Application and resource views, icon cache
+  host/              Host identification, CPU, memory and storage metrics
+  power/             Power telemetry providers
+  gpu/               Graphics discovery and telemetry
+  sysfs/             Linux sysfs readers
+  httpclient/        Shared HTTP transport and JSON requests
+```
+
+The dashboard package coordinates the data providers. Hardware collectors depend on sysfs readers, and the application view combines Arcane containers with Cloudflare routes. Tests live next to the packages they cover.
+
 Run `go test ./...` and `go vet ./...` to check the code, or build locally with:
 
 ```sh

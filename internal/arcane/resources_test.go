@@ -1,4 +1,4 @@
-package main
+package arcane
 
 import (
 	"context"
@@ -34,8 +34,8 @@ func TestResourceStream(t *testing.T) {
 		now := time.Now()
 		cpu := 2.4
 		for i := 0; i < 2; i++ {
-			sample := resourceSample{CPUPercent: &cpu, MemoryUsageBytes: 25 << 20, SampleTime: now.Add(time.Duration(i) * time.Second), BlockReadBytes: uint64(100 + i*200)}
-			batch := struct{ Samples map[string]*resourceSample }{map[string]*resourceSample{"one": &sample}}
+			sample := ResourceSample{CPUPercent: &cpu, MemoryUsageBytes: 25 << 20, SampleTime: now.Add(time.Duration(i) * time.Second), BlockReadBytes: uint64(100 + i*200)}
+			batch := struct{ Samples map[string]*ResourceSample }{map[string]*ResourceSample{"one": &sample}}
 			if err := wsjson.Write(r.Context(), conn, batch); err != nil {
 				t.Error(err)
 				return
@@ -44,22 +44,12 @@ func TestResourceStream(t *testing.T) {
 		_ = conn.Close(websocket.StatusNormalClosure, "test complete")
 	}))
 	defer server.Close()
-	collector := &resourceCollector{key: "local", samples: make(map[string]*resourceSample)}
+	collector := &Collector{key: "local", samples: make(map[string]*ResourceSample)}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_ = collector.stream(ctx, newAPI(config{ArcaneURL: server.URL, ArcaneKey: "test-key"}), "local", "local", []string{"one"})
-	sample := collector.current("one")
+	_ = collector.stream(ctx, New(server.URL, "test-key", ""), "local", "local", []string{"one"})
+	sample := collector.Current("one")
 	if sample == nil || sample.CPUPercent == nil || *sample.CPUPercent != 2.4 || sample.MemoryUsageBytes != 25<<20 || sample.BlockReadBytesPerSec == nil || *sample.BlockReadBytesPerSec != 200 || sample.Source != "live" {
 		t.Fatalf("unexpected sample: %+v", sample)
-	}
-}
-
-func TestCPUDelta(t *testing.T) {
-	value := cpuPercent(cpuTimes{total: 200, idle: 120}, cpuTimes{total: 100, idle: 50})
-	if value == nil || *value != 30 {
-		t.Fatalf("wrong CPU usage: %v", value)
-	}
-	if cpuPercent(cpuTimes{total: 10, idle: 5}, cpuTimes{}) != nil {
-		t.Fatal("first sample should be unavailable")
 	}
 }

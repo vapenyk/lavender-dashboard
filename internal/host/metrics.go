@@ -1,113 +1,53 @@
-package main
+package host
 
 import (
 	"bufio"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/vapenyk/lavender-dashboard/internal/sysfs"
 )
 
-type hardware struct {
-	Model        string `json:"model"`
-	CPUModel     string `json:"cpuModel"`
-	Architecture string `json:"architecture"`
-	OS           string `json:"os"`
-	Kernel       string `json:"kernel"`
-	Cores        int    `json:"cores"`
+type Metrics struct {
+	CPU             *float64        `json:"cpu"`
+	MemoryUsed      uint64          `json:"memoryUsed"`
+	MemoryTotal     uint64          `json:"memoryTotal"`
+	MemoryAvailable uint64          `json:"memoryAvailable"`
+	DiskUsed        uint64          `json:"diskUsed"`
+	DiskTotal       uint64          `json:"diskTotal"`
+	DiskAvailable   uint64          `json:"diskAvailable"`
+	SwapUsed        uint64          `json:"swapUsed"`
+	SwapTotal       uint64          `json:"swapTotal"`
+	Uptime          uint64          `json:"uptime"`
+	Load            []float64       `json:"load"`
+	CPUTemperature  *float64        `json:"cpuTemperature"`
+	Cores           []CPUCore       `json:"cores"`
+	Sensors         []ThermalSensor `json:"sensors"`
+	Batteries       []BatteryInfo   `json:"batteries"`
 }
 
-type cpuCore struct {
+type CPUCore struct {
 	ID         int      `json:"id"`
 	Usage      *float64 `json:"usage"`
 	CurrentMHz *float64 `json:"currentMHz"`
 	MaximumMHz *float64 `json:"maximumMHz"`
 }
 
-type thermalSensor struct {
+type ThermalSensor struct {
 	Name string  `json:"name"`
 	Temp float64 `json:"temp"`
 }
 
-type batteryInfo struct {
+type BatteryInfo struct {
 	Name     string   `json:"name"`
 	Capacity *float64 `json:"capacity"`
 	Status   string   `json:"status"`
 }
 
-func readText(path string) string {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(strings.Trim(string(data), "\x00"))
-}
-
-func readNumber(path string) *float64 {
-	value, err := strconv.ParseFloat(readText(path), 64)
-	if err != nil {
-		return nil
-	}
-	return &value
-}
-
-func hostSys() string {
-	if _, err := os.Stat("/host/sys/devices"); err == nil {
-		return "/host/sys"
-	}
-	return "/sys"
-}
-
-func cpuInfo() (string, string, int) {
-	var model, board string
-	var count int
-	for _, line := range strings.Split(readText("/proc/cpuinfo"), "\n") {
-		key, value, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		switch strings.TrimSpace(key) {
-		case "model name", "Processor":
-			model = first(model, strings.TrimSpace(value))
-		case "Hardware":
-			board = first(board, strings.TrimSpace(value))
-		case "processor":
-			count++
-		}
-	}
-	return model, board, count
-}
-
-func operatingSystem() string {
-	for _, path := range []string{"/host/os-release", "/etc/os-release"} {
-		for _, line := range strings.Split(readText(path), "\n") {
-			if value, ok := strings.CutPrefix(line, "PRETTY_NAME="); ok {
-				if decoded, err := strconv.Unquote(value); err == nil {
-					return decoded
-				}
-				return strings.Trim(value, "'\"")
-			}
-		}
-	}
-	return ""
-}
-
-func readHardware() hardware {
-	sys := hostSys()
-	cpu, board, count := cpuInfo()
-	soc := first(readText(sys+"/devices/soc0/machine"), readText(sys+"/devices/soc0/soc_id"))
-	family := readText(sys + "/devices/soc0/family")
-	if soc != "" && family != "" && !strings.Contains(strings.ToLower(soc), strings.ToLower(family)) {
-		soc = family + " " + soc
-	}
-	model := first(readText(sys+"/firmware/devicetree/base/model"), readText(sys+"/class/dmi/id/product_name"), board)
-	return hardware{
-		Model: model, CPUModel: first(cpu, soc), Architecture: runtime.GOARCH,
-		OS: operatingSystem(), Kernel: readText("/proc/sys/kernel/osrelease"), Cores: count,
-	}
-}
+func readNumber(path string) *float64 { return sysfs.Number(path, 1) }
 
 type cpuTimes struct{ total, idle uint64 }
 
@@ -123,10 +63,16 @@ func cpuPercent(now, before cpuTimes) *float64 {
 	return &percent
 }
 
-func readMetrics(previous map[string]cpuTimes) metrics {
-	m := metrics{Cores: []cpuCore{}, Sensors: []thermalSensor{}, Batteries: []batteryInfo{}}
-	sys := hostSys()
-	for _, line := range strings.Split(readText("/proc/stat"), "\n") {
+type Collector struct{ previous map[string]cpuTimes }
+
+func (c *Collector) Read() Metrics {
+	if c.previous == nil {
+		c.previous = make(map[string]cpuTimes)
+	}
+	previous := c.previous
+	m := Metrics{Cores: []CPUCore{}, Sensors: []ThermalSensor{}, Batteries: []BatteryInfo{}}
+	sys := SysRoot()
+	for _, line := range strings.Split(sysfs.Text("/proc/stat"), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 5 || !strings.HasPrefix(fields[0], "cpu") {
 			continue
@@ -154,7 +100,7 @@ func readMetrics(previous map[string]cpuTimes) metrics {
 			continue
 		}
 		base := filepath.Join(sys, "devices/system/cpu", label, "cpufreq")
-		core := cpuCore{ID: id, Usage: usage}
+		core := CPUCore{ID: id, Usage: usage}
 		if freq := readNumber(base + "/scaling_cur_freq"); freq != nil {
 			mhz := *freq / 1000
 			core.CurrentMHz = &mhz
@@ -201,11 +147,11 @@ func readMetrics(previous map[string]cpuTimes) metrics {
 		m.DiskUsed = (disk.Blocks - disk.Bfree) * uint64(disk.Bsize)
 		m.DiskAvailable = disk.Bavail * uint64(disk.Bsize)
 	}
-	if fields := strings.Fields(readText("/proc/uptime")); len(fields) > 0 {
+	if fields := strings.Fields(sysfs.Text("/proc/uptime")); len(fields) > 0 {
 		seconds, _ := strconv.ParseFloat(fields[0], 64)
 		m.Uptime = uint64(seconds)
 	}
-	if fields := strings.Fields(readText("/proc/loadavg")); len(fields) >= 3 {
+	if fields := strings.Fields(sysfs.Text("/proc/loadavg")); len(fields) >= 3 {
 		for _, part := range fields[:3] {
 			if n, err := strconv.ParseFloat(part, 64); err == nil {
 				m.Load = append(m.Load, n)
@@ -214,13 +160,13 @@ func readMetrics(previous map[string]cpuTimes) metrics {
 	}
 	zones, _ := filepath.Glob(sys + "/class/thermal/thermal_zone*")
 	for _, zone := range zones {
-		name := readText(zone + "/type")
+		name := sysfs.Text(zone + "/type")
 		temp := readNumber(zone + "/temp")
 		if name == "" || temp == nil {
 			continue
 		}
 		value := *temp / 1000
-		m.Sensors = append(m.Sensors, thermalSensor{Name: name, Temp: value})
+		m.Sensors = append(m.Sensors, ThermalSensor{Name: name, Temp: value})
 		normalized := strings.ToLower(name)
 		if strings.Contains(normalized, "cpu") || strings.Contains(normalized, "pkg_temp") {
 			if m.CPUTemperature == nil || value > *m.CPUTemperature {

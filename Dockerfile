@@ -5,7 +5,7 @@ ARG TARGETOS
 ARG TARGETARCH
 COPY go.mod go.sum ./
 RUN go mod download
-COPY *.go ./
+COPY main.go ./
 COPY web ./web
 COPY internal ./internal
 RUN apk add --no-cache hwdata-pci

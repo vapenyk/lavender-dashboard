@@ -1,4 +1,4 @@
-package main
+package arcane
 
 import (
 	"context"
@@ -12,10 +12,11 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	"github.com/vapenyk/lavender-dashboard/internal/httpclient"
 )
 
 // Arcane reports Docker CPU percentages: 100% represents one logical CPU.
-type resourceSample struct {
+type ResourceSample struct {
 	CPUPercent            *float64  `json:"cpuPercent"`
 	MemoryUsageBytes      uint64    `json:"memoryUsageBytes"`
 	MemoryLimitBytes      uint64    `json:"memoryLimitBytes"`
@@ -30,7 +31,7 @@ type resourceSample struct {
 	Source                string    `json:"source"`
 }
 
-type resourcePoint struct {
+type ResourcePoint struct {
 	Timestamp             time.Time `json:"timestamp"`
 	CPUPercent            *float64  `json:"cpuPercent"`
 	MemoryUsedBytes       uint64    `json:"memoryUsedBytes"`
@@ -41,59 +42,36 @@ type resourcePoint struct {
 	BlockWriteBytesPerSec *float64  `json:"blockWriteBytesPerSecond"`
 }
 
-type containerHistory struct {
+type History struct {
 	Enabled               bool            `json:"enabled"`
 	BucketSeconds         int             `json:"bucketSeconds"`
 	SampleIntervalSeconds int             `json:"sampleIntervalSeconds"`
-	Points                []resourcePoint `json:"points"`
+	Points                []ResourcePoint `json:"points"`
 	From                  time.Time       `json:"from"`
 	To                    time.Time       `json:"to"`
 }
 
-type resourceRow struct {
-	ID      string          `json:"id"`
-	Name    string          `json:"name"`
-	Project string          `json:"project"`
-	Image   string          `json:"image"`
-	State   string          `json:"state"`
-	Sample  *resourceSample `json:"sample"`
-}
-
-func resources(containers []container) []resourceRow {
-	rows := make([]resourceRow, 0, len(containers))
-	for _, c := range containers {
-		name := first(c.Labels["lavender.name"], displayName(first(c.Labels["com.docker.compose.service"], containerName(c))))
-		if c.Labels["lavender.hidden"] == "true" {
-			// Still account for this container in resource totals.
-			name = first(c.Labels["lavender.name"], displayName(containerName(c)))
-		}
-		rows = append(rows, resourceRow{ID: c.ID, Name: name, Project: c.Labels["com.docker.compose.project"], Image: c.Image, State: c.State, Sample: c.ResourceSample})
-	}
-	sort.Slice(rows, func(i, j int) bool { return strings.ToLower(rows[i].Name) < strings.ToLower(rows[j].Name) })
-	return rows
-}
-
-func (c apiClient) containerHistory(ctx context.Context, agent, id, window string) (containerHistory, error) {
+func (c Client) History(ctx context.Context, agent, id, window string) (History, error) {
 	var response struct {
 		Success bool
-		Data    containerHistory
+		Data    History
 	}
-	address := strings.TrimRight(c.cfg.ArcaneURL, "/") + "/api/agents/" + url.PathEscape(agent) + "/containers/" + url.PathEscape(id) + "/metrics?range=" + url.QueryEscape(window)
-	err := c.get(ctx, address, "X-Api-Key", c.cfg.ArcaneKey, &response)
+	address := strings.TrimRight(c.url, "/") + "/api/agents/" + url.PathEscape(agent) + "/containers/" + url.PathEscape(id) + "/metrics?range=" + url.QueryEscape(window)
+	err := httpclient.Get(ctx, c.http, address, "X-Api-Key", c.key, &response)
 	if err == nil && !response.Success {
 		err = fmt.Errorf("unsuccessful metrics response")
 	}
 	return response.Data, err
 }
 
-type resourceCollector struct {
+type Collector struct {
 	mu      sync.RWMutex
 	key     string
 	cancel  context.CancelFunc
-	samples map[string]*resourceSample
+	samples map[string]*ResourceSample
 }
 
-func (r *resourceCollector) update(c apiClient, agent string, containers []container) {
+func (r *Collector) Update(c Client, agent string, containers []Container) {
 	var ids []string
 	for _, container := range containers {
 		if container.State == "running" {
@@ -111,7 +89,7 @@ func (r *resourceCollector) update(c apiClient, agent string, containers []conta
 		r.cancel()
 	}
 	r.key = key
-	r.samples = make(map[string]*resourceSample)
+	r.samples = make(map[string]*ResourceSample)
 	if len(ids) == 0 || agent == "" {
 		return
 	}
@@ -124,7 +102,7 @@ func (r *resourceCollector) update(c apiClient, agent string, containers []conta
 	}
 }
 
-func (r *resourceCollector) current(id string) *resourceSample {
+func (r *Collector) Current(id string) *ResourceSample {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	sample := r.samples[id]
@@ -134,7 +112,7 @@ func (r *resourceCollector) current(id string) *resourceSample {
 	return sample
 }
 
-func (r *resourceCollector) publish(key string, samples map[string]*resourceSample) {
+func (r *Collector) publish(key string, samples map[string]*ResourceSample) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if key != r.key {
@@ -147,7 +125,7 @@ func (r *resourceCollector) publish(key string, samples map[string]*resourceSamp
 	}
 }
 
-func (r *resourceCollector) watch(ctx context.Context, c apiClient, agent, key string, ids []string) {
+func (r *Collector) watch(ctx context.Context, c Client, agent, key string, ids []string) {
 	for ctx.Err() == nil {
 		if err := r.stream(ctx, c, agent, key, ids); ctx.Err() == nil && err != nil {
 			// Older Arcane versions and temporary WebSocket failures can still use
@@ -156,12 +134,12 @@ func (r *resourceCollector) watch(ctx context.Context, c apiClient, agent, key s
 				if ctx.Err() != nil {
 					return
 				}
-				history, err := c.containerHistory(ctx, agent, id, "1h")
+				history, err := c.History(ctx, agent, id, "1h")
 				if err != nil || len(history.Points) == 0 {
 					continue
 				}
 				p := history.Points[len(history.Points)-1]
-				r.publish(key, map[string]*resourceSample{id: {
+				r.publish(key, map[string]*ResourceSample{id: {
 					CPUPercent: p.CPUPercent, MemoryUsageBytes: p.MemoryUsedBytes, MemoryLimitBytes: p.MemoryLimitBytes,
 					NetworkRxBytesPerSec: p.NetworkRxBytesPerSec, NetworkTxBytesPerSec: p.NetworkTxBytesPerSec,
 					BlockReadBytesPerSec: p.BlockReadBytesPerSec, BlockWriteBytesPerSec: p.BlockWriteBytesPerSec,
@@ -185,8 +163,8 @@ func counterRate(current, previous uint64, elapsed float64) *float64 {
 	return &rate
 }
 
-func (r *resourceCollector) stream(ctx context.Context, c apiClient, agent, key string, ids []string) error {
-	address, err := url.Parse(strings.TrimRight(c.cfg.ArcaneURL, "/") + "/api/agents/" + url.PathEscape(agent) + "/ws/containers/stats")
+func (r *Collector) stream(ctx context.Context, c Client, agent, key string, ids []string) error {
+	address, err := url.Parse(strings.TrimRight(c.url, "/") + "/api/agents/" + url.PathEscape(agent) + "/ws/containers/stats")
 	if err != nil {
 		return err
 	}
@@ -195,7 +173,7 @@ func (r *resourceCollector) stream(ctx context.Context, c apiClient, agent, key 
 	} else {
 		address.Scheme = "ws"
 	}
-	headers := http.Header{"X-Api-Key": []string{c.cfg.ArcaneKey}}
+	headers := http.Header{"X-Api-Key": []string{c.key}}
 	dialCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	conn, _, err := websocket.Dial(dialCtx, address.String(), &websocket.DialOptions{
 		HTTPClient: &http.Client{CheckRedirect: c.http.CheckRedirect}, HTTPHeader: headers,
@@ -211,11 +189,11 @@ func (r *resourceCollector) stream(ctx context.Context, c apiClient, agent, key 
 	}{ids}); err != nil {
 		return err
 	}
-	previous := make(map[string]*resourceSample)
+	previous := make(map[string]*ResourceSample)
 	for ctx.Err() == nil {
 		var batch struct {
 			Timestamp time.Time
-			Samples   map[string]*resourceSample
+			Samples   map[string]*ResourceSample
 			Error     string
 		}
 		readCtx, stop := context.WithTimeout(ctx, 15*time.Second)
