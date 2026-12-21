@@ -2,6 +2,7 @@
 package docker
 
 import (
+	"strconv"
 	"strings"
 	"time"
 )
@@ -51,6 +52,30 @@ func ContainerName(c Container) string {
 		return strings.TrimPrefix(c.Names[0], "/")
 	}
 	return ImageSlug(c.Image)
+}
+
+// HistoryKeys identifies Compose replicas across container replacement. If
+// the labels are incomplete or two containers claim the same identity, keep
+// their instance IDs so independent measurements cannot be combined.
+func HistoryKeys(containers []Container) map[string]string {
+	keys := make(map[string]string, len(containers))
+	counts := make(map[string]int)
+	for _, c := range containers {
+		key := c.ID
+		project, service := c.Labels["com.docker.compose.project"], c.Labels["com.docker.compose.service"]
+		number, err := strconv.Atoi(c.Labels["com.docker.compose.container-number"])
+		if project != "" && service != "" && err == nil && number > 0 && !strings.EqualFold(c.Labels["com.docker.compose.oneoff"], "true") {
+			key = "compose:" + strconv.Quote(project) + "/" + strconv.Quote(service) + "/" + strconv.Itoa(number)
+		}
+		keys[c.ID] = key
+		counts[key]++
+	}
+	for id, key := range keys {
+		if counts[key] > 1 {
+			keys[id] = id
+		}
+	}
+	return keys
 }
 
 // CPU percentages follow Docker's convention of 100% per logical processor.

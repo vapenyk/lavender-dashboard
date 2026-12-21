@@ -97,9 +97,9 @@ The dashboard is intended for private LAN and tailnet access. Protect public acc
 
 ## Resource history
 
-Resource statistics are collected directly from Docker and sampled every five seconds. The latest hour uses a bounded in-memory buffer. One-minute averages are persisted to a SQLite database in the named `history` volume and retained for seven days. After a restart, the one-hour view also includes available minute averages.
+Resource statistics are collected directly from Docker and sampled every five seconds. The latest hour uses a bounded in-memory buffer. One-minute averages are persisted to a SQLite database in the named `history` volume in batches every five minutes and retained for seven days. A graceful shutdown flushes the pending averages; an unexpected shutdown can lose roughly the last five to six minutes of unflushed samples. The one-hour view combines available minute averages with recent five-second samples.
 
-The database records numeric resource measurements and container IDs. Keep the named volume to preserve history across image updates.
+Compose replicas use their project, service and replica number as a stable history identity when those labels uniquely identify a container. Standalone containers and ambiguous replicas use their container IDs. Existing instance-ID records remain readable for the current container, and new Compose history follows recreated containers. History belonging to containers replaced before stable identities were recorded cannot be automatically attributed to a service. Keep the named volume to preserve the database across image updates.
 
 ## UPS monitoring (optional)
 
@@ -138,11 +138,11 @@ See all versions on the [releases page](https://github.com/vapenyk/lavender-dash
 
 Go serves an embedded HTML, Basecoat CSS and Alpine.js frontend. The production Docker image runs a single static Go binary.
 
-The dashboard has a compact application launcher, expandable host metrics, detailed Resources, Power and Sensors pages, and a responsive bottom navigation dock on mobile. Container history expands within the container list. Tap an app to open it. The details button, right-click or touch-and-hold open its resource metrics and available LAN, Tailscale and public links. Swipe horizontally on the mobile dock to switch pages. The light and dark themes and connection preferences are stored in the browser.
+The dashboard has a compact application launcher, expandable host metrics, detailed Resources, Power and Sensors pages, and responsive desktop and mobile navigation. The launcher shows applications with discoverable links by default. All services reveals internal containers, grouped by Compose project when several services share a project. Container history expands within the container list. Tap an app to open it. The details button, right-click or touch-and-hold open its resource metrics and available LAN, Tailscale and public links. Swipe horizontally on the mobile dock to switch pages. The light and dark themes and connection preferences are stored in the browser.
 
-The precompiled [Basecoat CSS](https://basecoatui.com/) 1.4.9 stylesheet and its interactive components, Alpine.js, [Fixel Text](https://github.com/MacPaw/Fixel), and Chart.js are included in `frontend/vendor/`, together with their licenses. Chart libraries load only when opening container history. The interface uses local assets and requires no frontend build or runtime CDN dependency.
+The precompiled [Basecoat CSS](https://basecoatui.com/) 1.4.9 Luma stylesheet and its interactive components, Alpine.js and Chart.js are included in separate directories under `frontend/vendor/`, together with their licenses. The interface uses the local system font. Chart libraries load only when opening container history. The interface uses local assets and requires no frontend build or runtime CDN dependency.
 
-Basecoat owns the component appearances and interactions. `style.css` defines the font, theme tokens and application layout. The small Tailwind utility stylesheet is also checked in, so only contributors who change utility classes in `index.html` need to regenerate it. The standalone Basecoat bundle does not include general Tailwind utilities.
+Basecoat owns the component appearances and interactions. `frontend/styles/dashboard.css` defines semantic metric colors, layout and animation timing. The small Tailwind utility stylesheet is also checked in, so only contributors who change utility classes in `index.html` need to regenerate it. The standalone Basecoat bundle does not include general Tailwind utilities.
 
 To regenerate the utility stylesheet, use the pinned Tailwind CLI in a temporary directory:
 
@@ -150,7 +150,7 @@ To regenerate the utility stylesheet, use the pinned Tailwind CLI in a temporary
 tmp="$(mktemp -d)"
 npm install --prefix "$tmp" --no-audit --no-fund tailwindcss@4.3.5 @tailwindcss/cli@4.3.5
 cp frontend/index.html frontend/utilities.input.css "$tmp/"
-"$tmp/node_modules/.bin/tailwindcss" -i "$tmp/utilities.input.css" -o frontend/vendor/utilities.css --minify
+"$tmp/node_modules/.bin/tailwindcss" -i "$tmp/utilities.input.css" -o frontend/vendor/tailwind/utilities.css --minify
 ```
 
 Docker builds and GitHub Actions use the checked-in stylesheet directly.
@@ -172,7 +172,7 @@ backend/
     sensors/         Hardware sensors and thermal zones
     sysfs/           Linux sysfs readers
     httpclient/      Shared HTTP transport and JSON requests
-frontend/            HTML, Basecoat CSS, Alpine.js, Fixel and embedded assets
+frontend/            HTML, modular JavaScript, styles and local vendor assets
 go.mod               Shared Go module
 ```
 

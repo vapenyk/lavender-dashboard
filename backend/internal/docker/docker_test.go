@@ -148,3 +148,24 @@ func TestStatsWorkerLifecycle(t *testing.T) {
 		t.Fatal("stream not canceled")
 	}
 }
+
+func TestHistoryKeysComposeReplica(t *testing.T) {
+	labels := map[string]string{
+		"com.docker.compose.project":          "project",
+		"com.docker.compose.service":          "web",
+		"com.docker.compose.container-number": "1",
+	}
+	old := Container{ID: "old", Labels: labels}
+	replacement := Container{ID: "new", Labels: labels}
+	stable := HistoryKeys([]Container{old})["old"]
+	if stable == old.ID || HistoryKeys([]Container{replacement})["new"] != stable {
+		t.Fatal("same Compose replica should keep its history identity")
+	}
+	overlapping := HistoryKeys([]Container{old, replacement})
+	if overlapping["old"] != "old" || overlapping["new"] != "new" {
+		t.Fatal("ambiguous replicas must retain distinct identities")
+	}
+	if HistoryKeys([]Container{{ID: "standalone"}})["standalone"] != "standalone" {
+		t.Fatal("standalone containers must preserve their instance identity")
+	}
+}

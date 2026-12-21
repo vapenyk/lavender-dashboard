@@ -105,7 +105,7 @@ func Run(assets fs.FS) error {
 			case <-ctx.Done():
 				return
 			case now := <-ticker.C:
-				if err := records.Record(collector.Samples(), now); err != nil {
+				if err := records.Record(collector.HistorySamples(), now); err != nil {
 					log.Printf("History recording: %v", err)
 				}
 			}
@@ -116,14 +116,14 @@ func Run(assets fs.FS) error {
 	mux.HandleFunc("GET /api/history/{id}", func(w http.ResponseWriter, r *http.Request) {
 		v := s.get()
 		id := r.PathValue("id")
-		found := false
+		historyKey := ""
 		for _, row := range v.Resources {
 			if row.ID == id {
-				found = true
+				historyKey = row.HistoryKey
 				break
 			}
 		}
-		if !found {
+		if historyKey == "" {
 			http.NotFound(w, r)
 			return
 		}
@@ -137,7 +137,7 @@ func Run(assets fs.FS) error {
 			http.Error(w, "invalid history range", 400)
 			return
 		}
-		data, err := records.Query(r.Context(), id, window, time.Now())
+		data, err := records.QueryWithLegacy(r.Context(), historyKey, id, window, time.Now())
 		if err != nil {
 			http.Error(w, "container history unavailable", 502)
 			return

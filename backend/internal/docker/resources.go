@@ -12,8 +12,9 @@ import (
 )
 
 type worker struct {
-	cancel context.CancelFunc
-	sample *ResourceSample
+	cancel     context.CancelFunc
+	sample     *ResourceSample
+	historyKey string
 }
 
 type Collector struct {
@@ -28,16 +29,18 @@ func (c *Collector) Update(ctx context.Context, client *Client, containers []Con
 		c.workers = make(map[string]*worker)
 	}
 	running := map[string]bool{}
+	historyKeys := HistoryKeys(containers)
 	for _, row := range containers {
 		if row.State != "running" {
 			continue
 		}
 		running[row.ID] = true
-		if c.workers[row.ID] != nil {
+		if w := c.workers[row.ID]; w != nil {
+			w.historyKey = historyKeys[row.ID]
 			continue
 		}
 		workerCtx, cancel := context.WithCancel(ctx)
-		w := &worker{cancel: cancel}
+		w := &worker{cancel: cancel, historyKey: historyKeys[row.ID]}
 		c.workers[row.ID] = w
 		go c.watch(workerCtx, client, row.ID, w)
 	}
@@ -58,13 +61,13 @@ func (c *Collector) Current(id string) *ResourceSample {
 	return nil
 }
 
-func (c *Collector) Samples() map[string]*ResourceSample {
+func (c *Collector) HistorySamples() map[string]*ResourceSample {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	samples := make(map[string]*ResourceSample, len(c.workers))
-	for id, w := range c.workers {
+	for _, w := range c.workers {
 		if w.sample != nil && time.Since(w.sample.SampleTime) <= 20*time.Second {
-			samples[id] = w.sample
+			samples[w.historyKey] = w.sample
 		}
 	}
 	return samples

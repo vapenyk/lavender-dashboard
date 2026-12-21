@@ -90,3 +90,39 @@ func TestHistoryRetentionAndMemoryFallback(t *testing.T) {
 		t.Fatal("memory fallback ranges incorrect")
 	}
 }
+
+func TestBatchedWritesAndLegacyHistory(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "history.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	start := time.Now().UTC().Truncate(time.Minute)
+	cpu := 10.0
+	for i, id := range []string{"old-container", "compose-service", "compose-service", "compose-service"} {
+		when := start.Add(time.Duration(i) * time.Minute)
+		if err := store.Record(map[string]*docker.ResourceSample{id: {
+			SampleTime: when, CPUPercent: &cpu, MemoryUsageBytes: 100,
+		}}, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var count int
+	if err := store.db.QueryRow("SELECT count(*) FROM minute_samples").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("wrote incomplete batch: %d %v", count, err)
+	}
+	upgraded, err := store.QueryWithLegacy(context.Background(), "compose-service", "old-container", "6h", start.Add(4*time.Minute))
+	if err != nil || len(upgraded.Points) != 4 || !upgraded.HasMinuteAverages {
+		t.Fatalf("legacy and pending points: %+v %v", upgraded, err)
+	}
+	if err := store.Record(nil, start.Add(5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.db.QueryRow("SELECT count(*) FROM minute_samples").Scan(&count); err != nil || count != 4 {
+		t.Fatalf("completed batch: %d %v", count, err)
+	}
+	replaced, err := store.QueryWithLegacy(context.Background(), "compose-service", "new-container", "6h", start.Add(5*time.Minute))
+	if err != nil || len(replaced.Points) != 3 {
+		t.Fatalf("service history after replacement: %+v %v", replaced, err)
+	}
+}

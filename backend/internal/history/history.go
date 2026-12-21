@@ -18,6 +18,7 @@ import (
 
 const (
 	SampleInterval = 5 * time.Second
+	flushInterval  = 5 * time.Minute
 	retention      = 7 * 24 * time.Hour
 	ringCapacity   = int(time.Hour/SampleInterval) + 1
 )
@@ -37,6 +38,7 @@ type History struct {
 	Enabled               bool      `json:"enabled"`
 	BucketSeconds         int       `json:"bucketSeconds"`
 	SampleIntervalSeconds int       `json:"sampleIntervalSeconds"`
+	HasMinuteAverages     bool      `json:"hasMinuteAverages"`
 	Points                []Point   `json:"points"`
 	From                  time.Time `json:"from"`
 	To                    time.Time `json:"to"`
@@ -122,6 +124,7 @@ type Store struct {
 	columns   []string
 	upsert    string
 	nextPrune time.Time
+	nextFlush time.Time
 }
 
 // Open returns a usable in-memory store even if persistent storage fails.
@@ -204,6 +207,10 @@ func (s *Store) flush(now time.Time, all bool) error {
 	if s.db == nil {
 		return nil
 	}
+	prune := !now.Before(s.nextPrune)
+	if !all && !prune && now.Before(s.nextFlush) {
+		return nil
+	}
 	minute := now.Truncate(time.Minute).Unix()
 	cutoff := now.Add(-retention).Unix()
 	var keys []bucketKey
@@ -216,8 +223,8 @@ func (s *Store) flush(now time.Time, all bool) error {
 			keys = append(keys, key)
 		}
 	}
-	prune := !now.Before(s.nextPrune)
 	if len(keys) == 0 && !prune {
+		s.nextFlush = now.Add(flushInterval)
 		return nil
 	}
 	tx, err := s.db.Begin()
@@ -248,6 +255,7 @@ func (s *Store) flush(now time.Time, all bool) error {
 	if prune {
 		s.nextPrune = now.Add(time.Hour)
 	}
+	s.nextFlush = now.Add(flushInterval)
 	return nil
 }
 
@@ -266,6 +274,12 @@ func duration(window string) (time.Duration, error) {
 }
 
 func (s *Store) Query(ctx context.Context, id, window string, now time.Time) (History, error) {
+	return s.QueryWithLegacy(ctx, id, id, window, now)
+}
+
+// QueryWithLegacy includes any existing instance-ID history from before
+// Compose identity-based recording. Existing database rows are never rewritten.
+func (s *Store) QueryWithLegacy(ctx context.Context, id, legacyID, window string, now time.Time) (History, error) {
 	span, err := duration(window)
 	if err != nil {
 		return History{}, err
@@ -277,6 +291,12 @@ func (s *Store) Query(ctx context.Context, id, window string, now time.Time) (Hi
 	if window == "1h" {
 		if r := s.rings[id]; r != nil {
 			raw = r.since(h.From)
+		}
+		if legacyID != id {
+			if r := s.rings[legacyID]; r != nil {
+				raw = append(raw, r.since(h.From)...)
+				sort.Slice(raw, func(i, j int) bool { return raw[i].Timestamp.Before(raw[j].Timestamp) })
+			}
 		}
 		h.BucketSeconds = int(SampleInterval.Seconds())
 	} else if s.db == nil {
@@ -290,7 +310,7 @@ func (s *Store) Query(ctx context.Context, id, window string, now time.Time) (Hi
 		end = raw[0].Timestamp.Truncate(time.Minute).Unix() - 1
 	}
 	if s.db != nil {
-		rows, err := s.db.QueryContext(ctx, "SELECT bucket,"+strings.Join(s.columns, ",")+" FROM minute_samples WHERE container_id=? AND bucket BETWEEN ? AND ? ORDER BY bucket", id, from, end)
+		rows, err := s.db.QueryContext(ctx, "SELECT bucket,"+strings.Join(s.columns, ",")+" FROM minute_samples WHERE container_id IN (?,?) AND bucket BETWEEN ? AND ? ORDER BY bucket", id, legacyID, from, end)
 		if err != nil {
 			return h, err
 		}
@@ -305,7 +325,12 @@ func (s *Store) Query(ctx context.Context, id, window string, now time.Time) (Hi
 				rows.Close()
 				return h, err
 			}
-			minutes[minute] = a
+			combined := minutes[minute]
+			for i, v := range a {
+				combined[i].sum += v.sum
+				combined[i].count += v.count
+			}
+			minutes[minute] = combined
 		}
 		err = rows.Err()
 		rows.Close()
@@ -314,7 +339,7 @@ func (s *Store) Query(ctx context.Context, id, window string, now time.Time) (Hi
 		}
 	}
 	for key, pending := range s.pending {
-		if key.id != id || key.minute < from || key.minute > end {
+		if (key.id != id && key.id != legacyID) || key.minute < from || key.minute > end {
 			continue
 		}
 		a := minutes[key.minute]
@@ -329,6 +354,7 @@ func (s *Store) Query(ctx context.Context, id, window string, now time.Time) (Hi
 		keys = append(keys, minute)
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+	h.HasMinuteAverages = len(keys) > 0
 	for _, minute := range keys {
 		p := minutes[minute].point(minute)
 		if p.Timestamp.Before(h.From) {

@@ -14,20 +14,22 @@ import (
 )
 
 type App struct {
-	ID          string        `json:"id"`
-	Name        string        `json:"name"`
-	Image       string        `json:"image"`
-	Project     string        `json:"project"`
-	State       string        `json:"state"`
-	Status      string        `json:"status"`
-	IconLight   string        `json:"iconLight"`
-	IconDark    string        `json:"iconDark"`
-	Ports       []docker.Port `json:"ports"`
-	Scheme      string        `json:"scheme"`
-	PublicURLs  []string      `json:"publicUrls"`
-	ManagerPath string        `json:"managerPath,omitempty"`
-	CPU         *float64      `json:"cpu,omitempty"`
-	Memory      *uint64       `json:"memory,omitempty"`
+	ID            string        `json:"id"`
+	Name          string        `json:"name"`
+	Image         string        `json:"image"`
+	Project       string        `json:"project"`
+	Service       string        `json:"service"`
+	ContainerName string        `json:"containerName"`
+	State         string        `json:"state"`
+	Status        string        `json:"status"`
+	IconLight     string        `json:"iconLight"`
+	IconDark      string        `json:"iconDark"`
+	Ports         []docker.Port `json:"ports"`
+	Scheme        string        `json:"scheme"`
+	PublicURLs    []string      `json:"publicUrls"`
+	ManagerPath   string        `json:"managerPath,omitempty"`
+	CPU           *float64      `json:"cpu,omitempty"`
+	Memory        *uint64       `json:"memory,omitempty"`
 }
 
 var knownManagers = []struct {
@@ -118,6 +120,15 @@ func resolvedIcon(raw string, entry iconEntry, fallback, theme string) string {
 		return "/icons/" + fallback + ".svg"
 	}
 	return "/fallback.svg"
+}
+
+func containerIcons(c docker.Container, catalog *Catalog) (light, dark string) {
+	l := c.Labels
+	entry, _ := catalog.identify(c)
+	icon := first(l["lavender.icon"], l["com.getarcaneapp.arcane.icon"], l["arcane.icon"])
+	light = resolvedIcon(first(l["lavender.icon-light"], l["com.getarcaneapp.arcane.icon-dark"], icon), entry, docker.ImageSlug(c.Image), "light")
+	dark = resolvedIcon(first(l["lavender.icon-dark"], l["com.getarcaneapp.arcane.icon-light"], icon), entry, docker.ImageSlug(c.Image), "dark")
+	return
 }
 
 func displayName(name string) string {
@@ -222,14 +233,11 @@ func buildApps(containers []docker.Container, routes []cloudflare.Route, lanHost
 		} else if l["lavender.hidden"] == "true" || l["com.getarcaneapp.arcane.hidden"] == "true" {
 			continue
 		}
-		entry, _ := catalog.identify(c)
-		icon := first(l["lavender.icon"], l["com.getarcaneapp.arcane.icon"], l["arcane.icon"])
-		a := App{ID: c.ID, Name: appName(c, catalog), Image: c.Image, Project: l["com.docker.compose.project"], State: c.State, Status: c.Status, Scheme: "http", Ports: []docker.Port{}, PublicURLs: []string{}}
+		a := App{ID: c.ID, Name: appName(c, catalog), Image: c.Image, Project: l["com.docker.compose.project"], Service: l["com.docker.compose.service"], ContainerName: docker.ContainerName(c), State: c.State, Status: c.Status, Scheme: "http", Ports: []docker.Port{}, PublicURLs: []string{}}
 		if isMgr {
 			a.ManagerPath = mgrPath
 		}
-		a.IconLight = resolvedIcon(first(l["lavender.icon-light"], l["com.getarcaneapp.arcane.icon-dark"], icon), entry, docker.ImageSlug(c.Image), "light")
-		a.IconDark = resolvedIcon(first(l["lavender.icon-dark"], l["com.getarcaneapp.arcane.icon-light"], icon), entry, docker.ImageSlug(c.Image), "dark")
+		a.IconLight, a.IconDark = containerIcons(c, catalog)
 		if c.ResourceSample != nil {
 			a.CPU = c.ResourceSample.CPUPercent
 			a.Memory = &c.ResourceSample.MemoryUsageBytes
