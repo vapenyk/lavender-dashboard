@@ -53,6 +53,29 @@
     <section class="applications" x-show="onOverview" aria-label="Applications">
       <div class="section-header"><div><h2>Applications <span class="count" x-text="snapshot.apps.length"></span></h2><p>Automatically discovered from Docker</p></div>
         <div class="controls">
+          <a class="manage-button" x-show="hasOneManager" :href="primaryManagerHref" target="_blank" rel="noopener noreferrer" @click="rememberPrimaryManager">
+            <span x-text="primaryManagerLabel"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 17 17 7M7 7h10v10"/></svg>
+          </a>
+          <div class="manage-split" x-show="hasMultipleManagers">
+            <a class="manage-button" :href="primaryManagerHref" target="_blank" rel="noopener noreferrer" @click="rememberPrimaryManager">
+              <span x-text="primaryManagerLabel"></span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 17 17 7M7 7h10v10"/></svg>
+            </a>
+            <details class="manage-menu">
+              <summary aria-label="Choose container manager" title="Choose container manager">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              <div class="links manage-links">
+                <template x-for="manager in managers" :key="manager.id">
+                  <a :href="manager.href" :class="manager.itemClass" target="_blank" rel="noopener noreferrer" @click="chooseManager(manager.id, $event)">
+                    <span x-text="manager.name"></span>
+                    <span x-text="manager.short"></span>
+                  </a>
+                </template>
+              </div>
+            </details>
+          </div>
           <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.5 4.5"/></svg><input type="search" x-model="query" placeholder="Search apps" aria-label="Search applications"></div>
           <select x-model="mode" aria-label="Connection type"><option value="auto">Auto</option><option value="lan">Local network</option><option value="tailscale">Tailscale</option><option value="public">Public links</option></select>
         </div>

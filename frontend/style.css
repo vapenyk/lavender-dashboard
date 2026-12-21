@@ -38,6 +38,19 @@ main{max-width:1220px;margin:0 auto;padding:37px 36px 24px}.overview-heading,.se
 .sensor-readings{margin-top:11px;border-top:1px solid var(--line)}
 .sensor-reading{padding:11px 0;border-bottom:1px solid var(--line)}
 .sensor-reading:last-child{border-bottom:0;padding-bottom:0}
+
+.manage-button{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--text);font-size:13px;font-weight:500;white-space:nowrap;transition:border-color .18s,background .18s}
+.manage-button:hover{border-color:var(--subtle);background:var(--panel-hover)}
+.manage-button svg{width:14px;height:14px;color:var(--muted)}
+.manage-split{display:inline-flex;align-items:center;position:relative}
+.manage-split .manage-button{border-top-right-radius:0;border-bottom-right-radius:0;border-right:0}
+.manage-menu{position:relative}
+.manage-menu summary{list-style:none;display:grid;place-items:center;width:32px;height:38px;cursor:pointer;border:1px solid var(--line);border-radius:0 9px 9px 0;background:var(--panel);color:var(--muted);transition:border-color .18s,background .18s}
+.manage-menu summary::-webkit-details-marker{display:none}
+.manage-menu summary:hover,.manage-menu[open] summary{border-color:var(--subtle);background:var(--panel-hover);color:var(--text)}
+.manage-menu summary svg{width:15px;height:15px}
+.manage-links a.active-manager{background:var(--panel-hover);border:1px solid var(--accent)}
+@media(max-width:680px){.applications .controls{flex-wrap:wrap}.manage-button{flex:none}}
 .sensor-reading-main{display:flex;justify-content:space-between;gap:10px;font-size:12px}
 .sensor-reading-main span{overflow-wrap:anywhere}.sensor-reading-main strong{white-space:nowrap;font-variant-numeric:tabular-nums}
 .sensor-reading small{display:block;color:var(--muted);font-size:10px;line-height:1.5;margin-top:4px;overflow-wrap:anywhere}

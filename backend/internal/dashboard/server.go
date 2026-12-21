@@ -73,7 +73,7 @@ func Run(assets fs.FS) error {
 	if cfg.CFAccount != "" && cfg.CFToken != "" {
 		cfState = "connecting"
 	}
-	s := &state{value: snapshot{Name: cfg.Name, LANHost: cfg.LANHost, TailscaleHost: cfg.TailscaleHost, Apps: []apps.App{}, Resources: []apps.ResourceRow{}, Hardware: host.ReadHardware(), Docker: "connecting", Cloudflare: cfState}}
+	s := &state{value: snapshot{Name: cfg.Name, LANHost: cfg.LANHost, TailscaleHost: cfg.TailscaleHost, Apps: []apps.App{}, Managers: []apps.App{}, Resources: []apps.ResourceRow{}, Hardware: host.ReadHardware(), Docker: "connecting", Cloudflare: cfState}}
 	client, err := docker.New()
 	if err != nil {
 		return err

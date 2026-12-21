@@ -2,7 +2,7 @@ document.addEventListener("alpine:init", () => {
   const currentHost = window.location.hostname;
   const initial = {
     name: "Lavender", lanHost: "lavender.local", tailscaleHost: "",
-    apps: [], resources: [], hardware: {}, metrics: {}, power: {}, gpus: [], sensors: [], docker: "connecting", cloudflare: "not configured"
+    apps: [], managers: [], resources: [], hardware: {}, metrics: {}, power: {}, gpus: [], sensors: [], docker: "connecting", cloudflare: "not configured"
   };
 
   const storage = {
@@ -148,6 +148,38 @@ document.addEventListener("alpine:init", () => {
     };
   }
 
+  function appendManagerPath(href, path) {
+    if (!href || !path) return href;
+    try {
+      const url = new URL(href);
+      const base = url.pathname === "/" ? "" : url.pathname.replace(/\/+$/, "");
+      url.pathname = base + (path.startsWith("/") ? path : "/" + path);
+      return url.href;
+    } catch { return href; }
+  }
+
+  function managerView(app, snapshot, mode, lastID) {
+    if (app.state !== "running") return null;
+    const detected = detectMode(snapshot);
+    const links = [
+      ...localLinks(app, snapshot, detected, "lan"),
+      ...localLinks(app, snapshot, detected, "tailscale"),
+      ...(app.publicUrls || []).map(href => ({ mode: "public", href, label: "Cloudflare", short: href.replace(/^https?:\/\//, "") }))
+    ];
+    const unique = links.filter((v, index) => links.findIndex(x => x.href === v.href && x.mode === v.mode) === index);
+    const chosen = mode === "auto" ? detected : mode;
+    const primary = unique.find(x => x.mode === chosen) || unique[0];
+    if (!primary) return null;
+    const href = appendManagerPath(primary.href, app.managerPath);
+    return {
+      id: app.id,
+      name: app.name,
+      href,
+      short: href.replace(/^https?:\/\//, ""),
+      itemClass: app.id === lastID ? "active-manager" : ""
+    };
+  }
+
   function resourceView(row, snapshot, selected) {
     const sample = row.sample || {};
     const cores = snapshot.hardware.cores || snapshot.metrics.cores?.length;
@@ -200,6 +232,7 @@ document.addEventListener("alpine:init", () => {
     query: "",
     mode: storage.get("lavender-mode", "auto"),
     theme: storage.get("lavender-theme", "dark"),
+    lastManager: storage.get("lavender-manager", ""),
     clock: "",
     connected: false,
     page: "overview",
@@ -242,6 +275,16 @@ document.addEventListener("alpine:init", () => {
     },
     fallbackIcon(event) {
       if (!event.target.src.endsWith("/fallback.svg")) event.target.src = "/fallback.svg";
+    },
+    rememberManager(id) {
+      if (!id) return;
+      this.lastManager = id;
+      storage.set("lavender-manager", id);
+    },
+    rememberPrimaryManager() { this.rememberManager(this.primaryManager?.id); },
+    chooseManager(id, event) {
+      this.rememberManager(id);
+      event?.target?.closest("details")?.removeAttribute("open");
     },
     showOverview() { this.page = "overview"; },
     showResources() { this.page = "resources"; },
@@ -407,6 +450,17 @@ document.addEventListener("alpine:init", () => {
       return this.snapshot.apps.filter(app => [app.name, app.project, app.image].join(" ").toLowerCase().includes(term))
         .map(app => viewApp(app, this.snapshot, this.mode, this.theme));
     },
+    get managers() {
+      const rows = (this.snapshot.managers || [])
+        .map(app => managerView(app, this.snapshot, this.mode, this.lastManager))
+        .filter(Boolean);
+      return rows.sort((a, b) => (a.id === this.lastManager ? -1 : b.id === this.lastManager ? 1 : a.name.localeCompare(b.name)));
+    },
+    get primaryManager() { return this.managers[0] || null; },
+    get hasOneManager() { return this.managers.length === 1; },
+    get hasMultipleManagers() { return this.managers.length > 1; },
+    get primaryManagerHref() { return this.primaryManager?.href || ""; },
+    get primaryManagerLabel() { return this.primaryManager ? "Manage · " + this.primaryManager.name : ""; },
     get dockerError() { return this.snapshot.docker === "unavailable"; },
     get connectionClass() { return this.connected && this.snapshot.docker === "connected" ? "online" : "offline"; },
     get connectionLabel() { return this.connected && this.snapshot.docker === "connected" ? "Connected" : "Connecting"; },

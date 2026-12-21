@@ -74,3 +74,34 @@ func TestCatalogMetadataAndHostPorts(t *testing.T) {
 		t.Fatal("color detection")
 	}
 }
+
+func TestManagerDiscovery(t *testing.T) {
+	containers := []docker.Container{
+		{ID: "arcane", Image: "ghcr.io/ofkm/arcane:latest", Names: []string{"/arcane"}, State: "running", Labels: map[string]string{"lavender.hidden": "true"}, Ports: []docker.Port{{Private: 3552, Public: 3552, Protocol: "tcp"}}},
+		{ID: "portainer", Image: "portainer/portainer-ce:latest", Names: []string{"/portainer"}, State: "running", Ports: []docker.Port{{Private: 9000, Public: 9000, Protocol: "tcp"}}},
+		{ID: "custom", Image: "owner/my-panel:latest", Names: []string{"/my-panel"}, State: "running", Labels: map[string]string{"lavender.manager": "true", "lavender.manager-path": "stacks", "lavender.hidden": "true"}, Ports: []docker.Port{{Private: 8080, Public: 8080, Protocol: "tcp"}}},
+		{ID: "optout", Image: "louislam/dockge:1", Names: []string{"/dockge"}, State: "running", Labels: map[string]string{"lavender.manager": "false"}},
+		{ID: "stopped", Image: "ghcr.io/moghtech/komodo-core:latest", Names: []string{"/komodo"}, State: "exited"},
+	}
+	apps := Build(containers, nil, "", "", nil)
+	if len(apps) != 3 {
+		t.Fatalf("expected 3 visible apps, got %d", len(apps))
+	}
+	managers := Managers(containers, nil, "", "", nil)
+	byID := map[string]App{}
+	for _, m := range managers {
+		byID[m.ID] = m
+	}
+	if len(managers) != 3 {
+		t.Fatalf("expected 3 running managers, got %+v", managers)
+	}
+	if byID["arcane"].ManagerPath != "/projects" {
+		t.Fatalf("unexpected arcane manager: %+v", byID["arcane"])
+	}
+	if byID["portainer"].ManagerPath != "" {
+		t.Fatalf("unexpected portainer manager: %+v", byID["portainer"])
+	}
+	if byID["custom"].ManagerPath != "/stacks" {
+		t.Fatalf("unexpected custom manager: %+v", byID["custom"])
+	}
+}

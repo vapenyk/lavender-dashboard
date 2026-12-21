@@ -20,6 +20,7 @@ type snapshot struct {
 	LANHost          string             `json:"lanHost"`
 	TailscaleHost    string             `json:"tailscaleHost"`
 	Apps             []apps.App         `json:"apps"`
+	Managers         []apps.App         `json:"managers"`
 	Power            power.Snapshot     `json:"power"`
 	Sensors          []sensors.Chip     `json:"sensors"`
 	GPUs             []gpu.Device       `json:"gpus"`
@@ -134,9 +135,10 @@ func refreshContainers(ctx context.Context, s *state, c *docker.Client, collecto
 			}
 		}
 		applications := apps.Build(lastContainers, routes, cfg.LANHost, cfg.TailscaleHost, catalog)
+		managers := apps.Managers(lastContainers, routes, cfg.LANHost, cfg.TailscaleHost, catalog)
 		resources := apps.Resources(lastContainers, catalog)
 		s.update(func(v *snapshot) {
-			v.Apps, v.Resources = applications, resources
+			v.Apps, v.Managers, v.Resources = applications, managers, resources
 			v.Docker, v.Cloudflare, v.CloudflareSource = dockerStatus, cfStatus, cfSource
 			if err == nil {
 				v.UpdatedAt = time.Now()

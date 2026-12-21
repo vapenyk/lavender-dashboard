@@ -14,19 +14,65 @@ import (
 )
 
 type App struct {
-	ID         string        `json:"id"`
-	Name       string        `json:"name"`
-	Image      string        `json:"image"`
-	Project    string        `json:"project"`
-	State      string        `json:"state"`
-	Status     string        `json:"status"`
-	IconLight  string        `json:"iconLight"`
-	IconDark   string        `json:"iconDark"`
-	Ports      []docker.Port `json:"ports"`
-	Scheme     string        `json:"scheme"`
-	PublicURLs []string      `json:"publicUrls"`
-	CPU        *float64      `json:"cpu,omitempty"`
-	Memory     *uint64       `json:"memory,omitempty"`
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	Image       string        `json:"image"`
+	Project     string        `json:"project"`
+	State       string        `json:"state"`
+	Status      string        `json:"status"`
+	IconLight   string        `json:"iconLight"`
+	IconDark    string        `json:"iconDark"`
+	Ports       []docker.Port `json:"ports"`
+	Scheme      string        `json:"scheme"`
+	PublicURLs  []string      `json:"publicUrls"`
+	ManagerPath string        `json:"managerPath,omitempty"`
+	CPU         *float64      `json:"cpu,omitempty"`
+	Memory      *uint64       `json:"memory,omitempty"`
+}
+
+var knownManagers = []struct {
+	slug string
+	path string
+}{
+	{"arcane", "/projects"},
+	{"portainer", ""},
+	{"dockge", ""},
+	{"komodo", ""},
+}
+
+func sanitizeManagerPath(raw string) string {
+	p := strings.TrimSpace(raw)
+	if p == "" || p == "/" {
+		return ""
+	}
+	if strings.ContainsAny(p, "\r\n\t ") || strings.HasPrefix(p, "//") {
+		return ""
+	}
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return p
+}
+
+func managerPath(c docker.Container) (string, bool) {
+	l := c.Labels
+	if l["lavender.manager"] == "false" {
+		return "", false
+	}
+	customPath, hasCustomPath := l["lavender.manager-path"]
+	if l["lavender.manager"] == "true" {
+		return sanitizeManagerPath(customPath), true
+	}
+	slug := strings.ToLower(docker.ImageSlug(c.Image))
+	for _, m := range knownManagers {
+		if slug == m.slug || strings.HasPrefix(slug, m.slug+"-") {
+			if hasCustomPath {
+				return sanitizeManagerPath(customPath), true
+			}
+			return m.path, true
+		}
+	}
+	return "", false
 }
 
 func first(values ...string) string {
@@ -141,6 +187,14 @@ func routeMatches(r cloudflare.Route, c docker.Container, hostnames []string) bo
 }
 
 func Build(containers []docker.Container, routes []cloudflare.Route, lanHost, tailscaleHost string, catalog *Catalog) []App {
+	return buildApps(containers, routes, lanHost, tailscaleHost, catalog, false)
+}
+
+func Managers(containers []docker.Container, routes []cloudflare.Route, lanHost, tailscaleHost string, catalog *Catalog) []App {
+	return buildApps(containers, routes, lanHost, tailscaleHost, catalog, true)
+}
+
+func buildApps(containers []docker.Container, routes []cloudflare.Route, lanHost, tailscaleHost string, catalog *Catalog, onlyManagers bool) []App {
 	out := make([]App, 0, len(containers))
 	routeMap := make(map[string][]string)
 	for _, r := range routes {
@@ -158,12 +212,20 @@ func Build(containers []docker.Container, routes []cloudflare.Route, lanHost, ta
 	}
 	for _, c := range containers {
 		l := c.Labels
-		if l["lavender.hidden"] == "true" || l["com.getarcaneapp.arcane.hidden"] == "true" {
+		mgrPath, isMgr := managerPath(c)
+		if onlyManagers {
+			if !isMgr || c.State != "running" {
+				continue
+			}
+		} else if l["lavender.hidden"] == "true" || l["com.getarcaneapp.arcane.hidden"] == "true" {
 			continue
 		}
 		entry, _ := catalog.identify(c)
 		icon := first(l["lavender.icon"], l["com.getarcaneapp.arcane.icon"], l["arcane.icon"])
 		a := App{ID: c.ID, Name: appName(c, catalog), Image: c.Image, Project: l["com.docker.compose.project"], State: c.State, Status: c.Status, Scheme: "http", Ports: []docker.Port{}, PublicURLs: []string{}}
+		if isMgr {
+			a.ManagerPath = mgrPath
+		}
 		a.IconLight = resolvedIcon(first(l["lavender.icon-light"], l["com.getarcaneapp.arcane.icon-dark"], icon), entry, docker.ImageSlug(c.Image), "light")
 		a.IconDark = resolvedIcon(first(l["lavender.icon-dark"], l["com.getarcaneapp.arcane.icon-light"], icon), entry, docker.ImageSlug(c.Image), "dark")
 		if c.ResourceSample != nil {
