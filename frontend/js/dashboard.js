@@ -7,7 +7,7 @@ document.addEventListener("alpine:init", () => {
 
   const {
     storage, formatBytes, unit, formatCPU, textPercent, width, percent, humanName,
-    distinctNames, detectMode, viewApp, managerView, resourceView, measurement,
+    distinctNames, detectMode, viewApp, managerView, resourceView, measurement, fallbackIcon,
     sensorChip, chartStats, loadChartLibraries, clearHistoryCharts, renderHistoryCharts, dismissChartTooltips
   } = window.Lavender;
 
@@ -35,6 +35,8 @@ document.addEventListener("alpine:init", () => {
     sensorQuery: "",
     sortBy: "cpu",
     resourceOrder: [],
+    wideResources: false,
+    resourceWidthObserver: null,
     selectedID: "",
     historyPanelID: "",
     historyCloseTimer: null,
@@ -76,6 +78,7 @@ document.addEventListener("alpine:init", () => {
     },
     destroy() {
       this.eventSource?.close();
+      this.resourceWidthObserver?.disconnect();
       clearInterval(this.historyTimer);
       clearTimeout(this.historyCloseTimer);
       clearTimeout(this.appDialogCloseTimer);
@@ -92,6 +95,13 @@ document.addEventListener("alpine:init", () => {
       if (order.length !== this.resourceOrder.length || order.some((id, index) => id !== this.resourceOrder[index])) {
         this.resourceOrder = order;
       }
+    },
+    observeResourceWidth(element) {
+      this.resourceWidthObserver?.disconnect();
+      this.resourceWidthObserver = new ResizeObserver(([entry]) => {
+        if (entry.contentRect.width > 0) this.wideResources = entry.contentRect.width >= 900;
+      });
+      this.resourceWidthObserver.observe(element);
     },
     sortedResources() {
       return this.snapshot.resources.slice().sort((a, b) => this.sortBy === "name"
@@ -139,7 +149,7 @@ document.addEventListener("alpine:init", () => {
       }
     },
     fallbackIcon(event) {
-      if (!event.target.src.endsWith("/fallback.svg")) event.target.src = "/fallback.svg";
+      fallbackIcon(event);
     },
     rememberManager(id) {
       if (!id) return;
@@ -474,21 +484,6 @@ document.addEventListener("alpine:init", () => {
       return this.allApps.filter(app => (this.appScope === "all" || app.hasEndpoint) &&
         [app.name, app.project, app.service, app.image, app.containerName].join(" ").toLowerCase().includes(term));
     },
-    get appGroups() {
-      const groups = new Map();
-      for (const app of this.visibleApps) {
-        if (!app.project) continue;
-        if (!groups.has(app.project)) groups.set(app.project, []);
-        groups.get(app.project).push(app);
-      }
-      const grouped = this.appScope === "all" ? [...groups.entries()].filter(([, apps]) => apps.length > 1) : [];
-      const groupedIDs = new Set(grouped.flatMap(([, apps]) => apps.map(app => app.id)));
-      const standalone = this.visibleApps.filter(app => !groupedIDs.has(app.id));
-      return [
-        ...(standalone.length ? [{ id: "standalone", name: "", apps: standalone }] : []),
-        ...grouped.map(([project, apps]) => ({ id: "project:" + project, name: humanName(project), apps }))
-      ];
-    },
     get accessLabel() {
       return ({lan: "LAN", tailscale: "Tailscale", public: "Public"})[this.mode === "auto" ? detectMode(this.snapshot) : this.mode];
     },
@@ -506,11 +501,10 @@ document.addEventListener("alpine:init", () => {
     get dockerError() { return this.snapshot.docker === "unavailable"; },
     get connectionClass() { return this.connected && this.snapshot.docker === "connected" ? "online" : "offline"; },
     get connectionLabel() { return this.connected && this.snapshot.docker === "connected" ? "Connected" : this.dockerError ? "Docker unavailable" : "Connecting"; },
-    get summary() { return this.snapshot.resources.filter(a => a.state === "running").length + " running · " + this.snapshot.resources.length + " containers"; },
+    get summary() { return this.snapshot.resources.filter(a => a.state === "running").length + "/" + this.snapshot.resources.length + " running"; },
     get dockerDot() { return this.snapshot.docker === "connected" ? "online" : "offline"; },
     get cloudflareLabel() { return this.snapshot.cloudflareSource && this.snapshot.cloudflare === "connected" ? "connected · " + this.snapshot.cloudflareSource : this.snapshot.cloudflare; },
     get cloudflareDot() { return this.snapshot.cloudflare === "connected" ? "online" : this.snapshot.cloudflare === "unavailable" ? "offline" : ""; },
-    get modeLabel() { return "Access: " + this.accessLabel; },
     get cpuText() { return Number.isFinite(this.snapshot.metrics.cpu) ? this.snapshot.metrics.cpu.toFixed(0) + "%" : "—"; },
     get cpuBar() { return "width:" + (this.snapshot.metrics.cpu || 0) + "%"; },
     get memoryText() { return formatBytes(this.snapshot.metrics.memoryUsed); },

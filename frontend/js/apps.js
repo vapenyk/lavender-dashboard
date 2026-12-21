@@ -1,6 +1,20 @@
 (() => {
   const { humanName, formatBytes, formatCPU, formatRate, percent, width } = window.Lavender;
 
+  const failedIcons = new Set();
+
+  function iconFor(item, theme) {
+    const icon = (theme === "light" ? item.iconLight : item.iconDark) || "/fallback.svg";
+    return failedIcons.has(icon) ? "/fallback.svg" : icon;
+  }
+
+  function fallbackIcon(event) {
+    const icon = event.target.getAttribute("src");
+    if (!icon || icon === "/fallback.svg") return;
+    failedIcons.add(icon);
+    event.target.src = "/fallback.svg";
+  }
+
   const currentHost = window.location.hostname;
 
   function distinctNames(items) {
@@ -75,7 +89,7 @@
       ...app,
       hasEndpoint: unique.length > 0,
       accessText: !running ? "Stopped" : primary ? "Open" : unique.length ? "No link for this access mode" : "Internal service",
-      icon: (theme === "light" ? app.iconLight : app.iconDark) || "/fallback.svg",
+      icon: iconFor(app, theme),
       projectText: app.project || app.image.split(":")[0],
       stateText: app.state ? app.state.charAt(0).toUpperCase() + app.state.slice(1) : "Unknown",
       stateClass: running ? "online" : "offline",
@@ -126,7 +140,7 @@
     const cores = snapshot.hardware.cores || snapshot.metrics.cores?.length;
     return {
       ...row,
-      icon: (theme === "light" ? row.iconLight : row.iconDark) || "/fallback.svg",
+      icon: iconFor(row, theme),
       stateText: row.state ? row.state[0].toUpperCase() + row.state.slice(1) : "Unknown",
       stateClass: row.state === "running" ? "online" : "",
       cpuPercentOfHost: cores && Number.isFinite(sample.cpuPercent) ? Math.min(100, sample.cpuPercent / cores) : null,
@@ -153,5 +167,5 @@
   };
 
 
-  Object.assign(window.Lavender, { distinctNames, detectMode, viewApp, managerView, resourceView, measurement });
+  Object.assign(window.Lavender, { distinctNames, detectMode, viewApp, managerView, resourceView, measurement, fallbackIcon });
 })();
