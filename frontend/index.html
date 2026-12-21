@@ -51,13 +51,13 @@
       </div>
     </section>
     <section class="applications" x-show="onOverview" aria-label="Applications">
-      <div class="section-header"><div><h2>Applications <span class="count" x-text="snapshot.apps.length"></span></h2><p>Automatically discovered from Arcane</p></div>
+      <div class="section-header"><div><h2>Applications <span class="count" x-text="snapshot.apps.length"></span></h2><p>Automatically discovered from Docker</p></div>
         <div class="controls">
           <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.5 4.5"/></svg><input type="search" x-model="query" placeholder="Search apps" aria-label="Search applications"></div>
           <select x-model="mode" aria-label="Connection type"><option value="auto">Auto</option><option value="lan">Local network</option><option value="tailscale">Tailscale</option><option value="public">Public links</option></select>
         </div>
       </div>
-      <div class="notice" x-show="arcaneError">Unable to reach Arcane. Check the configured API key and connection. Last discovered applications remain visible.</div>
+      <div class="notice" x-show="dockerError">Unable to reach Docker. Check the socket proxy connection. Last discovered applications remain visible.</div>
       <div class="grid">
         <template x-for="item in visibleApps" :key="item.id">
           <article class="app-card">
@@ -203,7 +203,7 @@
       <div class="empty" x-show="noSensorChips"><h3 x-text="sensorEmptyText"></h3></div>
       <p class="sensor-footnote" x-show="hasSensorChips">Kernel-reported sensor values and limits. The Power tab includes device-specific corrections.</p>
     </section>
-    <footer><span><span class="dot" :class="arcaneDot"></span> Arcane <span x-text="snapshot.arcane"></span></span><span><span class="dot" :class="cloudflareDot"></span> Cloudflare <span x-text="cloudflareLabel"></span></span><span class="footer-mode" x-text="modeLabel"></span></footer>
+    <footer><span><span class="dot" :class="dockerDot"></span> Docker <span x-text="snapshot.docker"></span></span><span><span class="dot" :class="cloudflareDot"></span> Cloudflare <span x-text="cloudflareLabel"></span></span><span class="footer-mode" x-text="modeLabel"></span></footer>
   </main>
 </body>
 </html>

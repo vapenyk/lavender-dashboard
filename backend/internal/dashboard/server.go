@@ -1,16 +1,23 @@
 package dashboard
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/vapenyk/lavender-dashboard/backend/internal/apps"
-	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/cloudflare"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/docker"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/history"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/host"
 )
 
@@ -66,10 +73,44 @@ func Run(assets fs.FS) error {
 	if cfg.CFAccount != "" && cfg.CFToken != "" {
 		cfState = "connecting"
 	}
-	s := &state{value: snapshot{Name: cfg.Name, LANHost: cfg.LANHost, TailscaleHost: cfg.TailscaleHost, Apps: []apps.App{}, Resources: []apps.ResourceRow{}, Hardware: host.ReadHardware(), Arcane: "connecting", Cloudflare: cfState}}
-	client := arcane.New(cfg.ArcaneURL, cfg.ArcaneKey, cfg.AgentID)
+	s := &state{value: snapshot{Name: cfg.Name, LANHost: cfg.LANHost, TailscaleHost: cfg.TailscaleHost, Apps: []apps.App{}, Resources: []apps.ResourceRow{}, Hardware: host.ReadHardware(), Docker: "connecting", Cloudflare: cfState}}
+	client, err := docker.New()
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	records, err := history.Open(cfg.HistoryPath)
+	if err != nil {
+		log.Printf("Persistent history unavailable: %v", err)
+	}
+	defer func() {
+		if err := records.Close(); err != nil {
+			log.Printf("History close: %v", err)
+		}
+	}()
 	cf := cloudflare.New(cfg.CloudflaredURL, cfg.CFAccount, cfg.CFTunnel, cfg.CFToken)
-	go refresh(s, client, cf, cfg)
+	collector := &docker.Collector{}
+	catalog := &apps.Catalog{}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var workers sync.WaitGroup
+	workers.Go(func() { refreshHost(ctx, s, cfg) })
+	workers.Go(func() { refreshContainers(ctx, s, client, collector, cf, cfg, catalog) })
+	workers.Go(func() { catalog.Run(ctx) })
+	workers.Go(func() {
+		ticker := time.NewTicker(history.SampleInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case now := <-ticker.C:
+				if err := records.Record(collector.Samples(), now); err != nil {
+					log.Printf("History recording: %v", err)
+				}
+			}
+		}
+	})
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/snapshot", func(w http.ResponseWriter, r *http.Request) { jsonResponse(w, s.get()) })
 	mux.HandleFunc("GET /api/history/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +123,7 @@ func Run(assets fs.FS) error {
 				break
 			}
 		}
-		if !found || v.AgentID == "" {
+		if !found {
 			http.NotFound(w, r)
 			return
 		}
@@ -96,7 +137,7 @@ func Run(assets fs.FS) error {
 			http.Error(w, "invalid history range", 400)
 			return
 		}
-		data, err := client.History(r.Context(), v.AgentID, id, window)
+		data, err := records.Query(r.Context(), id, window, time.Now())
 		if err != nil {
 			http.Error(w, "container history unavailable", 502)
 			return
@@ -109,5 +150,17 @@ func Run(assets fs.FS) error {
 	mux.Handle("GET /", http.FileServer(http.FS(assets)))
 	server := &http.Server{Addr: ":8090", Handler: secureHeaders(mux), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
 	log.Print("Lavender dashboard listening on :8090")
-	return server.ListenAndServe()
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = server.Shutdown(shutdownCtx)
+	}()
+	err = server.ListenAndServe()
+	stop()
+	workers.Wait()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }

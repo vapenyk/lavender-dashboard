@@ -5,9 +5,11 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
-	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/cloudflare"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/docker"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/httpclient"
 )
 
@@ -20,7 +22,7 @@ type App struct {
 	Status     string        `json:"status"`
 	IconLight  string        `json:"iconLight"`
 	IconDark   string        `json:"iconDark"`
-	Ports      []arcane.Port `json:"ports"`
+	Ports      []docker.Port `json:"ports"`
 	Scheme     string        `json:"scheme"`
 	PublicURLs []string      `json:"publicUrls"`
 	CPU        *float64      `json:"cpu,omitempty"`
@@ -36,13 +38,15 @@ func first(values ...string) string {
 	return ""
 }
 
-func iconURL(raw, slug string) string {
+func resolvedIcon(raw string, entry iconEntry, fallback, theme string) string {
 	if u := httpclient.URL(raw); u != "" {
-		// The built-in catalogs are cached through the same-origin endpoint.
-		if strings.HasPrefix(u, "https://cdn.jsdelivr.net/gh/selfhst/icons@main/svg/") {
-			s := strings.TrimSuffix(strings.TrimPrefix(u, "https://cdn.jsdelivr.net/gh/selfhst/icons@main/svg/"), ".svg")
-			if validSlug(s) {
-				return "/icons/" + s + ".svg"
+		for _, format := range []string{"svg", "png"} {
+			prefix := catalogBase + format + "/"
+			if strings.HasPrefix(u, prefix) {
+				name := strings.TrimPrefix(u, prefix)
+				if validSlug(strings.TrimSuffix(name, "."+format)) && strings.HasSuffix(name, "."+format) {
+					return "/icons/" + name
+				}
 			}
 		}
 		return u
@@ -50,27 +54,36 @@ func iconURL(raw, slug string) string {
 	if validSlug(raw) {
 		return "/icons/" + raw + ".svg"
 	}
-	if validSlug(slug) {
-		return "/icons/" + slug + ".svg"
+	if entry.Reference != "" {
+		if entry.SVG == "Yes" {
+			icon := "/icons/" + entry.Reference + ".svg"
+			if (theme == "light" && entry.Dark == "Yes") || (theme == "dark" && entry.Light == "Yes") {
+				icon += "?theme=" + theme
+			}
+			return icon
+		}
+		if entry.PNG == "Yes" {
+			return "/icons/" + entry.Reference + ".png"
+		}
+	}
+	if validSlug(fallback) {
+		return "/icons/" + fallback + ".svg"
 	}
 	return "/fallback.svg"
 }
 
 func displayName(name string) string {
-	special := map[string]string{"excalidraw": "Excalidraw", "cloudflared": "Cloudflare Tunnel", "tailscale": "Tailscale", "arcane": "Arcane", "dashboard": "Lavender Dashboard", "jellyfin": "Jellyfin", "immich": "Immich", "portainer": "Portainer"}
-	if v := special[strings.ToLower(name)]; v != "" {
-		return v
-	}
 	words := strings.Fields(strings.NewReplacer("-", " ", "_", " ", ".", " ").Replace(name))
 	for i, word := range words {
 		if len(word) > 0 {
-			words[i] = strings.ToUpper(word[:1]) + word[1:]
+			r, n := utf8.DecodeRuneInString(word)
+			words[i] = string(unicode.ToUpper(r)) + word[n:]
 		}
 	}
 	return strings.Join(words, " ")
 }
 
-func routeMatches(r cloudflare.Route, c arcane.Container, hostnames []string) bool {
+func routeMatches(r cloudflare.Route, c docker.Container, hostnames []string) bool {
 	if r.Hostname == "" || strings.ContainsAny(r.Hostname, "*/?#@") {
 		return false
 	}
@@ -91,11 +104,11 @@ func routeMatches(r cloudflare.Route, c arcane.Container, hostnames []string) bo
 	if err != nil {
 		return false
 	}
-	aliases := []string{arcane.ContainerName(c), c.Labels["com.docker.compose.service"]}
+	aliases := []string{docker.ContainerName(c), c.Labels["com.docker.compose.service"]}
 	for _, network := range c.NetworkSettings.Networks {
 		aliases = append(aliases, network.Aliases...)
 		aliases = append(aliases, network.DNSNames...)
-		aliases = append(aliases, network.IPAddress)
+		aliases = append(aliases, network.IPAddress, network.IPv6Address)
 	}
 	// A container DNS name addresses its internal port, while a host address
 	// addresses the published port. The latter is only matched on known hosts.
@@ -114,6 +127,9 @@ func routeMatches(r cloudflare.Route, c arcane.Container, hostnames []string) bo
 	}
 	for _, h := range hostnames {
 		if h != "" && strings.EqualFold(host, h) {
+			if c.HostConfig.NetworkMode == "host" && c.Labels["lavender.port"] == strconv.Itoa(number) {
+				return true
+			}
 			for _, p := range c.Ports {
 				if p.Public == number && p.Protocol == "tcp" {
 					return true
@@ -124,7 +140,7 @@ func routeMatches(r cloudflare.Route, c arcane.Container, hostnames []string) bo
 	return false
 }
 
-func Build(containers []arcane.Container, routes []cloudflare.Route, lanHost, tailscaleHost string) []App {
+func Build(containers []docker.Container, routes []cloudflare.Route, lanHost, tailscaleHost string, catalog *Catalog) []App {
 	out := make([]App, 0, len(containers))
 	routeMap := make(map[string][]string)
 	for _, r := range routes {
@@ -142,29 +158,14 @@ func Build(containers []arcane.Container, routes []cloudflare.Route, lanHost, ta
 	}
 	for _, c := range containers {
 		l := c.Labels
-		if c.Hidden || l["lavender.hidden"] == "true" || l["com.getarcaneapp.arcane.hidden"] == "true" {
+		if l["lavender.hidden"] == "true" || l["com.getarcaneapp.arcane.hidden"] == "true" {
 			continue
 		}
-		name := arcane.ContainerName(c)
-		service := first(l["com.docker.compose.service"], name)
-		icon := first(l["com.getarcaneapp.arcane.icon"], l["arcane.icon"])
-		a := App{ID: c.ID, Name: first(l["lavender.name"], displayName(service)), Image: c.Image, Project: l["com.docker.compose.project"], State: c.State, Status: c.Status, Scheme: "http", Ports: []arcane.Port{}, PublicURLs: []string{}}
-		a.IconLight = iconURL(first(c.IconDarkURL, l["com.getarcaneapp.arcane.icon-dark"], icon), arcane.ImageSlug(c.Image))
-		a.IconDark = iconURL(first(c.IconLightURL, l["com.getarcaneapp.arcane.icon-light"], icon), arcane.ImageSlug(c.Image))
-		// Some catalog slugs differ from container image names. Theme-specific
-		// variants keep monochrome icons readable on both backgrounds.
-		if a.IconLight == "/icons/cloudflared.svg" {
-			a.IconLight = "/icons/cloudflare.svg"
-		}
-		if a.IconDark == "/icons/cloudflared.svg" {
-			a.IconDark = "/icons/cloudflare.svg"
-		}
-		if a.IconLight == "/icons/tailscale.svg" {
-			a.IconLight = "/icons/tailscale-dark.svg"
-		}
-		if a.IconDark == "/icons/tailscale.svg" {
-			a.IconDark = "/icons/tailscale-light.svg"
-		}
+		entry, _ := catalog.identify(c)
+		icon := first(l["lavender.icon"], l["com.getarcaneapp.arcane.icon"], l["arcane.icon"])
+		a := App{ID: c.ID, Name: appName(c, catalog), Image: c.Image, Project: l["com.docker.compose.project"], State: c.State, Status: c.Status, Scheme: "http", Ports: []docker.Port{}, PublicURLs: []string{}}
+		a.IconLight = resolvedIcon(first(l["lavender.icon-light"], l["com.getarcaneapp.arcane.icon-dark"], icon), entry, docker.ImageSlug(c.Image), "light")
+		a.IconDark = resolvedIcon(first(l["lavender.icon-dark"], l["com.getarcaneapp.arcane.icon-light"], icon), entry, docker.ImageSlug(c.Image), "dark")
 		if c.ResourceSample != nil {
 			a.CPU = c.ResourceSample.CPUPercent
 			a.Memory = &c.ResourceSample.MemoryUsageBytes
@@ -176,11 +177,8 @@ func Build(containers []arcane.Container, routes []cloudflare.Route, lanHost, ta
 		}
 		if c.HostConfig.NetworkMode == "host" && len(a.Ports) == 0 {
 			value := l["lavender.port"]
-			if value == "" && arcane.ImageSlug(c.Image) == "tailscale" {
-				value = "5252"
-			}
 			if n, err := strconv.Atoi(value); err == nil && n > 0 && n <= 65535 {
-				a.Ports = append(a.Ports, arcane.Port{Public: n, Protocol: "tcp"})
+				a.Ports = append(a.Ports, docker.Port{Public: n, Protocol: "tcp"})
 			}
 		}
 		if l["lavender.scheme"] == "https" {

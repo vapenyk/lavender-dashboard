@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/vapenyk/lavender-dashboard/backend/internal/apps"
-	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/cloudflare"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/docker"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/gpu"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/host"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/power"
@@ -26,8 +26,7 @@ type snapshot struct {
 	Metrics          host.Metrics       `json:"metrics"`
 	Hardware         host.Hardware      `json:"hardware"`
 	Resources        []apps.ResourceRow `json:"resources"`
-	AgentID          string             `json:"-"`
-	Arcane           string             `json:"arcane"`
+	Docker           string             `json:"docker"`
 	Cloudflare       string             `json:"cloudflare"`
 	CloudflareSource string             `json:"cloudflareSource"`
 	UpdatedAt        time.Time          `json:"updatedAt"`
@@ -44,84 +43,109 @@ func (s *state) get() snapshot {
 	return s.value
 }
 
-func (s *state) set(v snapshot) {
+func (s *state) update(apply func(*snapshot)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.value = v
+	apply(&s.value)
 }
 
-func refresh(s *state, c arcane.Client, cf cloudflare.Client, cfg config) {
+func refreshHost(ctx context.Context, s *state, cfg config) {
 	hostCollector := &host.Collector{}
-	collector := &arcane.Collector{}
 	powerCollector := power.New(cfg.NUTAddress, cfg.NUTUPS)
-	var routes []cloudflare.Route
-	var nextCloudflare time.Time
-	var lastContainers []arcane.Container
-	for {
-		v := s.get()
-		v.Sensors = sensors.Read(host.SysRoot())
-		v.Metrics = hostCollector.Read(v.Sensors)
-		v.Power = powerCollector.Collect(context.Background(), host.SysRoot())
-		v.GPUs = gpu.Read(host.SysRoot())
-		for _, reading := range v.Power.Readings {
+	root := host.SysRoot()
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		chips := sensors.Read(root)
+		metrics := hostCollector.Read(chips)
+		power := powerCollector.Collect(ctx, root)
+		gpus := gpu.Read(root)
+		for _, reading := range power.Readings {
 			if reading.Kind == "battery" {
-				v.Metrics.Batteries = append(v.Metrics.Batteries, host.BatteryInfo{Name: reading.Name, Capacity: reading.Capacity, Status: reading.Status})
+				metrics.Batteries = append(metrics.Batteries, host.BatteryInfo{Name: reading.Name, Capacity: reading.Capacity, Status: reading.Status})
 			}
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		agent, containers, err := c.Containers(ctx)
+		s.update(func(v *snapshot) {
+			v.Sensors, v.Metrics, v.Power, v.GPUs = chips, metrics, power, gpus
+		})
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func refreshContainers(ctx context.Context, s *state, c *docker.Client, collector *docker.Collector, cf cloudflare.Client, cfg config, catalog *apps.Catalog) {
+	var routes []cloudflare.Route
+	var nextCloudflare time.Time
+	var lastContainers []docker.Container
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		requestCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		containers, err := c.Containers(requestCtx)
 		cancel()
+		dockerStatus := "connected"
 		if err != nil {
-			v.Arcane = "unavailable"
-			log.Printf("Arcane refresh: %v", err)
+			dockerStatus = "unavailable"
+			log.Printf("Docker discovery: %v", err)
 		} else {
 			lastContainers = containers
-			v.AgentID = agent
-			collector.Update(c, agent, containers)
-			v.Arcane = "connected"
-			v.UpdatedAt = time.Now()
+			collector.Update(ctx, c, containers)
 		}
-		if time.Now().After(nextCloudflare) {
-			localCtx, stop := context.WithTimeout(context.Background(), 12*time.Second)
+
+		old := s.get()
+		cfStatus, cfSource := old.Cloudflare, old.CloudflareSource
+		if time.Now().After(nextCloudflare) || (old.Docker != "connected" && dockerStatus == "connected") {
+			localCtx, stop := context.WithTimeout(ctx, 12*time.Second)
 			discovered, hasLocal, localErr := cf.Local(localCtx, lastContainers)
 			stop()
 			switch {
 			case hasLocal && localErr == nil:
 				routes = discovered
-				v.Cloudflare, v.CloudflareSource = "connected", "local"
+				cfStatus, cfSource = "connected", "local"
 			case cf.HasAPI():
-				apiCtx, stop := context.WithTimeout(context.Background(), 25*time.Second)
+				apiCtx, stop := context.WithTimeout(ctx, 25*time.Second)
 				remote, apiErr := cf.Remote(apiCtx)
 				stop()
 				if apiErr != nil {
-					v.Cloudflare = "unavailable"
+					cfStatus = "unavailable"
 					log.Printf("Cloudflare refresh: %v", apiErr)
 				} else {
 					routes = remote
-					v.Cloudflare, v.CloudflareSource = "connected", "api"
+					cfStatus, cfSource = "connected", "api"
 				}
 			case hasLocal:
-				v.Cloudflare = "unavailable"
+				cfStatus = "unavailable"
 				log.Printf("Cloudflared refresh: %v", localErr)
 			default:
-				if v.Arcane == "connected" {
+				if dockerStatus == "connected" {
 					routes = nil
-					v.Cloudflare, v.CloudflareSource = "not configured", ""
+					cfStatus, cfSource = "not configured", ""
 				}
 			}
 			nextCloudflare = time.Now().Add(time.Minute)
 		}
 		for i := range lastContainers {
-			// Current stream measurements supersede the summary.
-			if sample := collector.Current(lastContainers[i].ID); sample != nil {
-				lastContainers[i].ResourceSample = sample
-			} else if sample := lastContainers[i].ResourceSample; sample != nil && time.Since(sample.SampleTime) > 2*time.Minute {
-				lastContainers[i].ResourceSample = nil
+			lastContainers[i].ResourceSample = nil
+			if lastContainers[i].State == "running" {
+				lastContainers[i].ResourceSample = collector.Current(lastContainers[i].ID)
 			}
 		}
-		v.Apps = apps.Build(lastContainers, routes, cfg.LANHost, cfg.TailscaleHost)
-		v.Resources = apps.Resources(lastContainers)
-		s.set(v)
-		time.Sleep(5 * time.Second)
+		applications := apps.Build(lastContainers, routes, cfg.LANHost, cfg.TailscaleHost, catalog)
+		resources := apps.Resources(lastContainers, catalog)
+		s.update(func(v *snapshot) {
+			v.Apps, v.Resources = applications, resources
+			v.Docker, v.Cloudflare, v.CloudflareSource = dockerStatus, cfStatus, cfSource
+			if err == nil {
+				v.UpdatedAt = time.Now()
+			}
+		})
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
 }

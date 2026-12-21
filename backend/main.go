@@ -8,5 +8,7 @@ import (
 )
 
 func main() {
-	log.Fatal(dashboard.Run(frontend.Assets))
+	if err := dashboard.Run(frontend.Assets); err != nil {
+		log.Fatal(err)
+	}
 }

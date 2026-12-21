@@ -4,6 +4,7 @@ services:
   dashboard:
     networks:
       - default
+      - docker-api
       - cloudflared
 networks:
   cloudflared:

@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/docker"
 )
 
 type ResourceRow struct {
@@ -13,16 +13,16 @@ type ResourceRow struct {
 	Project string                 `json:"project"`
 	Image   string                 `json:"image"`
 	State   string                 `json:"state"`
-	Sample  *arcane.ResourceSample `json:"sample"`
+	Sample  *docker.ResourceSample `json:"sample"`
 }
 
-func Resources(containers []arcane.Container) []ResourceRow {
+func Resources(containers []docker.Container, catalog *Catalog) []ResourceRow {
 	rows := make([]ResourceRow, 0, len(containers))
 	for _, c := range containers {
-		name := first(c.Labels["lavender.name"], displayName(first(c.Labels["com.docker.compose.service"], arcane.ContainerName(c))))
+		name := appName(c, catalog)
 		if c.Labels["lavender.hidden"] == "true" {
 			// Still account for this container in resource totals.
-			name = first(c.Labels["lavender.name"], displayName(arcane.ContainerName(c)))
+			name = first(c.Labels["lavender.name"], displayName(docker.ContainerName(c)))
 		}
 		rows = append(rows, ResourceRow{ID: c.ID, Name: name, Project: c.Labels["com.docker.compose.project"], Image: c.Image, State: c.State, Sample: c.ResourceSample})
 	}

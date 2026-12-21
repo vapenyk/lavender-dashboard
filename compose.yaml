@@ -1,19 +1,52 @@
 services:
   dashboard:
-    image: "${DASHBOARD_IMAGE:-ghcr.io/vapenyk/lavender-dashboard:latest}"
+    image: "${DASHBOARD_IMAGE:-ghcr.io/vapenyk/lavender-dashboard:edge}"
     container_name: lavender-dashboard
     restart: unless-stopped
     ports:
       - "${DASHBOARD_PORT:-8090}:8090"
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DOCKER_HOST: tcp://docker-proxy:2375
     volumes:
       - /sys:/host/sys:ro
       - /etc/os-release:/host/os-release:ro
+      - history:/data
     read_only: true
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    depends_on: [docker-proxy]
+    networks: [default, docker-api]
     labels:
       lavender.hidden: "true"
+
+  docker-proxy:
+    image: ghcr.io/wollomatic/socket-proxy:1.14.0@sha256:b9e5b7e320287ea329229c9cbe9c2f78492befe408c4510c6c76cd897696fa88
+    restart: unless-stopped
+    user: "0:0"
+    command:
+      - '-listenip=0.0.0.0'
+      - '-allowfrom=dashboard'
+      - '-allowHEAD=(/v[0-9]+\.[0-9]+)?/_ping'
+      - '-allowGET=(/v[0-9]+\.[0-9]+)?/(_ping|version|containers/json|containers/[0-9a-f]{64}/(json|stats))'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks: [docker-api]
+    labels:
+      lavender.hidden: "true"
+
+networks:
+  docker-api:
+    internal: true
+
+volumes:
+  history:

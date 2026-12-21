@@ -2,7 +2,7 @@ document.addEventListener("alpine:init", () => {
   const currentHost = window.location.hostname;
   const initial = {
     name: "Lavender", lanHost: "lavender.local", tailscaleHost: "",
-    apps: [], resources: [], hardware: {}, metrics: {}, power: {}, gpus: [], sensors: [], arcane: "connecting", cloudflare: "not configured"
+    apps: [], resources: [], hardware: {}, metrics: {}, power: {}, gpus: [], sensors: [], docker: "connecting", cloudflare: "not configured"
   };
 
   const storage = {
@@ -262,11 +262,11 @@ document.addEventListener("alpine:init", () => {
       this.historyLoading = true;
       try {
         const response = await fetch("/api/history/" + encodeURIComponent(id) + "?range=" + encodeURIComponent(this.historyRange), { cache: "no-store" });
-        if (!response.ok) throw Error("Arcane history unavailable (" + response.status + ")");
+        if (!response.ok) throw Error("Container history unavailable (" + response.status + ")");
         const data = await response.json();
         if (sequence !== this.historyRequest) return;
         this.history = data;
-        this.historyError = data.enabled ? "" : "Resource history is disabled in Arcane.";
+        this.historyError = data.enabled ? "" : "Persistent history is unavailable.";
       } catch (err) {
         if (sequence === this.historyRequest) this.historyError = err.message;
       } finally {
@@ -407,11 +407,11 @@ document.addEventListener("alpine:init", () => {
       return this.snapshot.apps.filter(app => [app.name, app.project, app.image].join(" ").toLowerCase().includes(term))
         .map(app => viewApp(app, this.snapshot, this.mode, this.theme));
     },
-    get arcaneError() { return this.snapshot.arcane === "unavailable"; },
-    get connectionClass() { return this.connected && this.snapshot.arcane === "connected" ? "online" : "offline"; },
-    get connectionLabel() { return this.connected && this.snapshot.arcane === "connected" ? "Connected" : "Connecting"; },
+    get dockerError() { return this.snapshot.docker === "unavailable"; },
+    get connectionClass() { return this.connected && this.snapshot.docker === "connected" ? "online" : "offline"; },
+    get connectionLabel() { return this.connected && this.snapshot.docker === "connected" ? "Connected" : "Connecting"; },
     get summary() { return this.snapshot.apps.filter(a => a.state === "running").length + " running · " + this.snapshot.apps.length + " discovered"; },
-    get arcaneDot() { return this.snapshot.arcane === "connected" ? "online" : "offline"; },
+    get dockerDot() { return this.snapshot.docker === "connected" ? "online" : "offline"; },
     get cloudflareLabel() { return this.snapshot.cloudflareSource && this.snapshot.cloudflare === "connected" ? "connected · " + this.snapshot.cloudflareSource : this.snapshot.cloudflare; },
     get cloudflareDot() { return this.snapshot.cloudflare === "connected" ? "online" : this.snapshot.cloudflare === "unavailable" ? "offline" : ""; },
     get modeLabel() { return "Access: " + (this.mode === "auto" ? detectMode(this.snapshot) : this.mode); },
@@ -430,7 +430,7 @@ document.addEventListener("alpine:init", () => {
       return days ? days + "d " + hours + "h" : hours ? hours + "h " + minutes + "m" : minutes + "m";
     },
     get empty() { return this.visibleApps.length === 0; },
-    get emptyTitle() { return this.query ? "No matching applications" : this.snapshot.arcane === "connecting" ? "Discovering applications" : "No applications found"; },
+    get emptyTitle() { return this.query ? "No matching applications" : this.snapshot.docker === "connecting" ? "Discovering applications" : "No applications found"; },
     get emptyDescription() { return this.query ? "Try a different search." : "Applications will appear here automatically."; }
   }));
 });

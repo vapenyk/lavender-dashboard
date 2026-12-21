@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/docker"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/httpclient"
 )
 
@@ -30,9 +30,9 @@ func New(localURL, account, tunnel, token string) Client {
 func (c Client) HasAPI() bool { return c.account != "" && c.token != "" }
 
 // cloudflared exposes its active ingress configuration on the internal
-// metrics server. Arcane supplies container addresses, so no Docker socket
+// metrics server. Docker supplies container addresses, so no Docker socket
 // or Cloudflare API token is required when that network is reachable.
-func (c Client) Local(ctx context.Context, containers []arcane.Container) ([]Route, bool, error) {
+func (c Client) Local(ctx context.Context, containers []docker.Container) ([]Route, bool, error) {
 	getConfig := func(base string) ([]Route, error) {
 		requestCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
@@ -57,15 +57,17 @@ func (c Client) Local(ctx context.Context, containers []arcane.Container) ([]Rou
 	found := false
 	var all []Route
 	for _, container := range containers {
-		if arcane.ImageSlug(container.Image) != "cloudflared" || container.State != "running" {
+		if docker.ImageSlug(container.Image) != "cloudflared" || container.State != "running" {
 			continue
 		}
 		found = true
 		var addresses []string
 		for _, network := range container.NetworkSettings.Networks {
-			ip, err := netip.ParseAddr(network.IPAddress)
-			if err == nil && ip.IsPrivate() {
-				addresses = append(addresses, ip.String())
+			for _, address := range []string{network.IPAddress, network.IPv6Address} {
+				ip, err := netip.ParseAddr(address)
+				if err == nil && ip.IsPrivate() {
+					addresses = append(addresses, ip.String())
+				}
 			}
 		}
 		sort.Strings(addresses)

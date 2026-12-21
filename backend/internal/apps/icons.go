@@ -1,10 +1,12 @@
 package apps
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -31,44 +33,106 @@ type iconStore struct {
 	client  *http.Client
 }
 
+func (i *iconStore) load(ctx context.Context, slug, format string) ([]byte, bool) {
+	key := slug + "." + format
+	i.mu.Lock()
+	entry, ok := i.entries[key]
+	i.mu.Unlock()
+	if ok && time.Now().Before(entry.expires) {
+		return entry.bytes, true
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, catalogBase+format+"/"+key, nil)
+	if err != nil {
+		return nil, false
+	}
+	res, err := i.client.Do(req)
+	if err != nil {
+		return nil, false
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, false
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, 512*1024+1))
+	if err != nil || len(data) > 512*1024 {
+		return nil, false
+	}
+	if format == "svg" && !bytes.Contains(data, []byte("<svg")) {
+		return nil, false
+	}
+	if format == "png" && !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		return nil, false
+	}
+	i.mu.Lock()
+	if len(i.entries) >= 100 {
+		clear(i.entries)
+	}
+	i.entries[key] = cachedIcon{data, time.Now().Add(24 * time.Hour)}
+	i.mu.Unlock()
+	return data, true
+}
+
+// Keep colored catalog icons. Select a contrast variant for monochrome icons
+// using the catalog's theme metadata, with no application-specific exceptions.
+var hexColors = regexp.MustCompile(`(?i)#[0-9a-f]{6}\b|#[0-9a-f]{3}\b`)
+
+func chromatic(svg []byte) bool {
+	for _, match := range hexColors.FindAll(svg, -1) {
+		value := string(match[1:])
+		if len(value) == 3 {
+			value = string([]byte{value[0], value[0], value[1], value[1], value[2], value[2]})
+		}
+		color, err := strconv.ParseUint(value, 16, 32)
+		if err != nil {
+			continue
+		}
+		r, g, b := uint8(color>>16), uint8(color>>8), uint8(color)
+		if max(r, g, b)-min(r, g, b) > 12 {
+			return true
+		}
+	}
+	return false
+}
+
 func (i *iconStore) serve(w http.ResponseWriter, r *http.Request) {
-	slug := strings.TrimSuffix(r.PathValue("name"), ".svg")
-	if !validSlug(slug) {
+	name := r.PathValue("name")
+	index := strings.LastIndex(name, ".")
+	if index < 0 {
 		http.NotFound(w, r)
 		return
 	}
-	i.mu.Lock()
-	entry, ok := i.entries[slug]
-	i.mu.Unlock()
-	if !ok || time.Now().After(entry.expires) {
-		ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
-		defer cancel()
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://cdn.jsdelivr.net/gh/selfhst/icons@main/svg/"+slug+".svg", nil)
-		res, err := i.client.Do(req)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		defer res.Body.Close()
-		if res.StatusCode != 200 {
-			http.NotFound(w, r)
-			return
-		}
-		data, err := io.ReadAll(io.LimitReader(res.Body, 256*1024+1))
-		if err != nil || len(data) > 256*1024 || !strings.Contains(string(data), "<svg") {
-			http.NotFound(w, r)
-			return
-		}
-		entry = cachedIcon{data, time.Now().Add(24 * time.Hour)}
-		i.mu.Lock()
-		if len(i.entries) >= 100 {
-			clear(i.entries)
-		}
-		i.entries[slug] = entry
-		i.mu.Unlock()
+	slug, format := name[:index], name[index+1:]
+	if !validSlug(slug) || (format != "svg" && format != "png") {
+		http.NotFound(w, r)
+		return
 	}
-	w.Header().Set("Content-Type", "image/svg+xml")
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+	data, ok := i.load(ctx, slug, format)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if format == "svg" && !chromatic(data) {
+		variant := ""
+		switch r.URL.Query().Get("theme") {
+		case "dark":
+			variant = "-light"
+		case "light":
+			variant = "-dark"
+		}
+		if variant != "" {
+			if themed, ok := i.load(ctx, slug+variant, format); ok {
+				data = themed
+			}
+		}
+	}
+	contentType := "image/svg+xml"
+	if format == "png" {
+		contentType = "image/png"
+	}
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-	w.Write(entry.bytes)
+	w.Write(data)
 }

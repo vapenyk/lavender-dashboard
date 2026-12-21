@@ -5,22 +5,22 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/vapenyk/lavender-dashboard/backend/internal/arcane"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/cloudflare"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/docker"
 )
 
 func TestDiscovery(t *testing.T) {
-	var containers []arcane.Container
+	var containers []docker.Container
 	err := json.Unmarshal([]byte(`[
 	  {"id":"ex","image":"excalidraw/excalidraw:latest","names":["/excalidraw"],"state":"running","labels":{"com.docker.compose.project":"excalidraw","com.docker.compose.service":"excalidraw","com.getarcaneapp.arcane.icon":"https://cdn.jsdelivr.net/gh/selfhst/icons@main/svg/excalidraw.svg"},"ports":[{"privatePort":80,"publicPort":8080,"type":"tcp","ip":"0.0.0.0"}]},
-	  {"id":"ts","image":"tailscale/tailscale:latest","names":["/tailscale"],"state":"running","hostConfig":{"networkMode":"host"}},
+	  {"id":"ts","image":"tailscale/tailscale:latest","names":["/tailscale"],"state":"running","hostConfig":{"networkMode":"host"},"labels":{"lavender.port":"5252"}},
 	  {"id":"cf","image":"cloudflare/cloudflared:latest","names":["/cloudflared"],"state":"running"},
 	  {"id":"dash","image":"lavender-dashboard:local","names":["/dashboard"],"state":"running","labels":{"lavender.hidden":"true"}}
 	]`), &containers)
 	if err != nil {
 		t.Fatal(err)
 	}
-	apps := Build(containers, []cloudflare.Route{{Hostname: "excalidraw.example.com", Service: "http://excalidraw:80"}}, "", "")
+	apps := Build(containers, []cloudflare.Route{{Hostname: "excalidraw.example.com", Service: "http://excalidraw:80"}}, "", "", nil)
 	if len(apps) != 3 {
 		t.Fatalf("got %d apps", len(apps))
 	}
@@ -39,5 +39,38 @@ func TestDiscovery(t *testing.T) {
 				t.Fatal("cloudflared has an invented link")
 			}
 		}
+	}
+}
+
+func TestCatalogMetadataAndHostPorts(t *testing.T) {
+	catalog := &Catalog{}
+	catalog.replace([]iconEntry{
+		{Name: "Example", Reference: "example", SVG: "Yes", Light: "Yes", Dark: "Yes"},
+		{Name: "Brand", Reference: "brand", SVG: "Yes", Light: "Yes", Dark: "Yes"},
+		{Name: "PNG Only", Reference: "png-only", PNG: "Yes"},
+	})
+	containers := []docker.Container{
+		{ID: "direct", Image: "registry.example/owner/example:latest", State: "running"},
+		{ID: "namespace", Image: "brand/connector:latest", State: "running"},
+		{ID: "png", Image: "owner/png-only:latest", State: "running"},
+		{ID: "host", Image: "owner/unknown:latest", State: "running", Labels: map[string]string{"lavender.name": "Custom"}},
+	}
+	containers[3].HostConfig.NetworkMode = "host"
+	rows := Build(containers, nil, "", "", catalog)
+	byID := map[string]App{}
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+	if byID["direct"].Name != "Example" || byID["direct"].IconDark != "/icons/example.svg?theme=dark" {
+		t.Fatalf("direct catalog: %+v", byID["direct"])
+	}
+	if byID["namespace"].Name != "Connector" || byID["namespace"].IconLight != "/icons/brand.svg?theme=light" {
+		t.Fatalf("namespace fallback: %+v", byID["namespace"])
+	}
+	if byID["png"].IconDark != "/icons/png-only.png" || len(byID["host"].Ports) != 0 {
+		t.Fatal("PNG or host-mode link fallback")
+	}
+	if !chromatic([]byte("<svg fill='#aBc123'/>")) || chromatic([]byte("<svg fill='#fff' stroke='#000000'/>")) {
+		t.Fatal("color detection")
 	}
 }

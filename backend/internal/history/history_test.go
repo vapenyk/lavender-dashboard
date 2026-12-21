@@ -1,0 +1,92 @@
+package history
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/vapenyk/lavender-dashboard/backend/internal/docker"
+)
+
+func TestPersistentMinuteAverages(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Minute)
+	start := now.Add(-2 * time.Minute)
+	cpu, other := 10.0, 30.0
+	sample := map[string]*docker.ResourceSample{"test": {SampleTime: start, CPUPercent: &cpu, MemoryUsageBytes: 100, MemoryLimitBytes: 1000}}
+	if err := store.Record(sample, start); err != nil {
+		t.Fatal(err)
+	}
+	// Repeated current samples must not count twice.
+	if err := store.Record(sample, start.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	sample["test"] = &docker.ResourceSample{SampleTime: start.Add(5 * time.Second), CPUPercent: &other, MemoryUsageBytes: 300, MemoryLimitBytes: 1000}
+	if err := store.Record(sample, start.Add(5*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Record(nil, now); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := store.Query(context.Background(), "test", "1h", now)
+	if err != nil || len(raw.Points) != 2 {
+		t.Fatalf("raw history: %+v %v", raw, err)
+	}
+	long, err := store.Query(context.Background(), "test", "7d", now)
+	if err != nil || len(long.Points) != 1 || long.Points[0].CPUPercent == nil || *long.Points[0].CPUPercent != 20 || long.Points[0].MemoryUsedBytes != 200 {
+		t.Fatalf("minute average: %+v %v", long, err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	persisted, err := store.Query(context.Background(), "test", "1h", now)
+	if err != nil || len(persisted.Points) != 1 || persisted.Points[0].MemoryUsedBytes != 200 {
+		t.Fatalf("persisted history: %+v %v", persisted, err)
+	}
+	if _, err := store.Query(context.Background(), "test", "invalid", now); err == nil {
+		t.Fatal("invalid range accepted")
+	}
+}
+
+func TestHistoryRetentionAndMemoryFallback(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	now := time.Now().UTC().Truncate(time.Minute)
+	before := now.Add(-retention - time.Hour)
+	if err := store.Record(map[string]*docker.ResourceSample{"gone": {SampleTime: before}}, before); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Record(nil, before.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Record(nil, now); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := store.db.QueryRow("SELECT count(*) FROM minute_samples").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("expired row not pruned: %d %v", count, err)
+	}
+	memory, _ := Open("")
+	if err := memory.Record(map[string]*docker.ResourceSample{"live": {SampleTime: now}}, now); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := memory.Query(context.Background(), "live", "1h", now)
+	long, _ := memory.Query(context.Background(), "live", "6h", now)
+	if len(raw.Points) != 1 || !raw.Enabled || long.Enabled {
+		t.Fatal("memory fallback ranges incorrect")
+	}
+}
