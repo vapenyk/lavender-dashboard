@@ -74,6 +74,7 @@ For a custom metrics port, set `CLOUDFLARED_URL=http://cloudflared:20241`. If th
 - The Sensors tab groups hardware monitoring channels by device, with live values, thresholds and alarms. See [hardware sensors](backend/internal/sensors/README.md).
 - The Power tab shows available input, battery, CPU package and rail measurements, with optional UPS monitoring. See [Power telemetry](backend/internal/power/README.md) for supported interfaces and measurement scope.
 - Services without published web ports still appear with their status.
+- Running container managers (`arcane`, `portainer`, `dockge`, `komodo`) are detected automatically and surfaced in a `Manage` button next to the search bar. When several managers are running, a dropdown remembers your last selection.
 
 For applications that need explicit link or display overrides, add optional labels to the service in its Compose file:
 
@@ -84,9 +85,11 @@ labels:
   lavender.icon: "my-app"
   lavender.scheme: "https"
   lavender.public-url: "https://app.example.com"
+  lavender.manager: "true"
+  lavender.manager-path: "/projects"
 ```
 
-Use `lavender.hidden: "true"` to hide a service from the home screen. Existing Arcane icon and visibility labels remain compatible. The catalog is refreshed automatically. Colored SVGs retain their original colors, while monochrome SVGs use the available contrast variant for the selected theme. Use `lavender.icon-light` and `lavender.icon-dark` for specific theme overrides.
+Use `lavender.hidden: "true"` to hide a service from the home screen (detected container managers still stay available in the `Manage` button). Set `lavender.manager: "true"` to expose a custom manager, `lavender.manager: "false"` to opt out of auto-detection, and `lavender.manager-path` to override its landing path. Existing Arcane icon and visibility labels remain compatible. The catalog is refreshed automatically. Colored SVGs retain their original colors, while monochrome SVGs use the available contrast variant for the selected theme. Use `lavender.icon-light` and `lavender.icon-dark` for specific theme overrides.
 
 For services using host networking, Docker does not identify published host ports. Set `lavender.port` when a host-network container has a web interface.
 
