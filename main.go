@@ -32,14 +32,15 @@ type metrics struct {
 }
 
 type snapshot struct {
-	Name          string    `json:"name"`
-	LANHost       string    `json:"lanHost"`
-	TailscaleHost string    `json:"tailscaleHost"`
-	Apps          []app     `json:"apps"`
-	Metrics       metrics   `json:"metrics"`
-	Arcane        string    `json:"arcane"`
-	Cloudflare    string    `json:"cloudflare"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	Name             string    `json:"name"`
+	LANHost          string    `json:"lanHost"`
+	TailscaleHost    string    `json:"tailscaleHost"`
+	Apps             []app     `json:"apps"`
+	Metrics          metrics   `json:"metrics"`
+	Arcane           string    `json:"arcane"`
+	Cloudflare       string    `json:"cloudflare"`
+	CloudflareSource string    `json:"cloudflareSource"`
+	UpdatedAt        time.Time `json:"updatedAt"`
 }
 
 type state struct {
@@ -127,19 +128,6 @@ func refresh(s *state, c apiClient) {
 	for {
 		v := s.get()
 		v.Metrics = readMetrics(&lastTotal, &lastIdle)
-		if c.cfg.CFAccount != "" && c.cfg.CFToken != "" && time.Now().After(nextCloudflare) {
-			ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
-			found, err := c.cloudflare(ctx)
-			cancel()
-			if err != nil {
-				v.Cloudflare = "unavailable"
-				log.Printf("Cloudflare refresh: %v", err)
-			} else {
-				routes = found
-				v.Cloudflare = "connected"
-			}
-			nextCloudflare = time.Now().Add(time.Minute)
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		containers, err := c.containers(ctx)
 		cancel()
@@ -150,6 +138,36 @@ func refresh(s *state, c apiClient) {
 			lastContainers = containers
 			v.Arcane = "connected"
 			v.UpdatedAt = time.Now()
+		}
+		if time.Now().After(nextCloudflare) {
+			localCtx, stop := context.WithTimeout(context.Background(), 12*time.Second)
+			discovered, hasLocal, localErr := c.localCloudflare(localCtx, lastContainers)
+			stop()
+			switch {
+			case hasLocal && localErr == nil:
+				routes = discovered
+				v.Cloudflare, v.CloudflareSource = "connected", "local"
+			case c.cfg.CFAccount != "" && c.cfg.CFToken != "":
+				apiCtx, stop := context.WithTimeout(context.Background(), 25*time.Second)
+				remote, apiErr := c.cloudflare(apiCtx)
+				stop()
+				if apiErr != nil {
+					v.Cloudflare = "unavailable"
+					log.Printf("Cloudflare refresh: %v", apiErr)
+				} else {
+					routes = remote
+					v.Cloudflare, v.CloudflareSource = "connected", "api"
+				}
+			case hasLocal:
+				v.Cloudflare = "unavailable"
+				log.Printf("Cloudflared refresh: %v", localErr)
+			default:
+				if v.Arcane == "connected" {
+					routes = nil
+					v.Cloudflare, v.CloudflareSource = "not configured", ""
+				}
+			}
+			nextCloudflare = time.Now().Add(time.Minute)
 		}
 		v.Apps = buildApps(lastContainers, routes, c.cfg)
 		s.set(v)
@@ -270,7 +288,7 @@ func main() {
 	cfg := config{
 		ArcaneURL: env("ARCANE_URL", "http://host.docker.internal:3552"), ArcaneKey: os.Getenv("ARCANE_API_KEY"), AgentID: os.Getenv("ARCANE_AGENT_ID"),
 		Name: env("DASHBOARD_NAME", "Lavender"), LANHost: env("LAN_HOST", "lavender.local"), TailscaleHost: os.Getenv("TAILSCALE_HOST"),
-		CFAccount: os.Getenv("CLOUDFLARE_ACCOUNT_ID"), CFTunnel: os.Getenv("CLOUDFLARE_TUNNEL_ID"), CFToken: os.Getenv("CLOUDFLARE_API_TOKEN"),
+		CFAccount: os.Getenv("CLOUDFLARE_ACCOUNT_ID"), CFTunnel: os.Getenv("CLOUDFLARE_TUNNEL_ID"), CFToken: os.Getenv("CLOUDFLARE_API_TOKEN"), CloudflaredURL: os.Getenv("CLOUDFLARED_URL"),
 	}
 	cfState := "not configured"
 	if cfg.CFAccount != "" && cfg.CFToken != "" {

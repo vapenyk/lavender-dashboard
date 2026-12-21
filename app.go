@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"sort"
 	"strconv"
@@ -15,7 +17,7 @@ import (
 
 type config struct {
 	ArcaneURL, ArcaneKey, AgentID, Name, LANHost, TailscaleHost string
-	CFAccount, CFTunnel, CFToken                                string
+	CFAccount, CFTunnel, CFToken, CloudflaredURL                string
 }
 
 type port struct {
@@ -143,6 +145,71 @@ func (c apiClient) containers(ctx context.Context) ([]container, error) {
 		}
 	}
 	return listArcane[container](ctx, c, "agents/"+url.PathEscape(agent)+"/containers")
+}
+
+// cloudflared exposes its active ingress configuration on the internal
+// metrics server. Arcane supplies container addresses, so no Docker socket
+// or Cloudflare API token is required when that network is reachable.
+func (c apiClient) localCloudflare(ctx context.Context, containers []container) ([]route, bool, error) {
+	getConfig := func(base string) ([]route, error) {
+		requestCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		var response struct{ Config *struct{ Ingress []route } }
+		if err := c.get(requestCtx, strings.TrimRight(base, "/")+"/config", "", "", &response); err != nil {
+			return nil, err
+		}
+		if response.Config == nil {
+			return nil, fmt.Errorf("cloudflared configuration is missing")
+		}
+		return response.Config.Ingress, nil
+	}
+	if c.cfg.CloudflaredURL != "" {
+		address := httpURL(c.cfg.CloudflaredURL)
+		if address == "" {
+			return nil, true, fmt.Errorf("invalid CLOUDFLARED_URL")
+		}
+		routes, err := getConfig(address)
+		return routes, true, err
+	}
+
+	found := false
+	var all []route
+	for _, container := range containers {
+		if imageSlug(container.Image) != "cloudflared" || container.State != "running" {
+			continue
+		}
+		found = true
+		var addresses []string
+		for _, network := range container.NetworkSettings.Networks {
+			ip, err := netip.ParseAddr(network.IPAddress)
+			if err == nil && ip.IsPrivate() {
+				addresses = append(addresses, ip.String())
+			}
+		}
+		sort.Strings(addresses)
+		reachable := false
+		for _, ip := range addresses {
+			for n := 20241; n <= 20245; n++ {
+				base := "http://" + net.JoinHostPort(ip, strconv.Itoa(n))
+				routes, err := getConfig(base)
+				if err == nil {
+					all = append(all, routes...)
+					reachable = true
+					break
+				}
+				if ctx.Err() != nil {
+					return nil, true, ctx.Err()
+				}
+			}
+			if reachable {
+				break
+			}
+		}
+		if !reachable {
+			return nil, true, fmt.Errorf("cloudflared metrics endpoint unreachable; join its Docker network")
+		}
+	}
+	return all, found, nil
 }
 
 func (c apiClient) cloudflare(ctx context.Context) ([]route, error) {

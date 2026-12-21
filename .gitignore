@@ -5,3 +5,5 @@ secrets/
 dist/
 lavender-dashboard
 *.log
+
+compose.override.yaml

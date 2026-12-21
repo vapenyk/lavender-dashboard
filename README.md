@@ -7,7 +7,7 @@ A small, self-hosted applications dashboard for a Linux home server. Built for a
 
 - Discover containers from Arcane automatically, including their status, Compose project, icon, published ports, and available resource samples.
 - Open applications via the local network, Tailscale MagicDNS, or Cloudflare Tunnel.
-- Discover public hostnames from remotely managed Cloudflare Tunnel configurations.
+- Discover public hostnames from the local cloudflared connector, with optional Cloudflare API fallback.
 - View host CPU, available memory, storage, and uptime.
 - Live updates via server-sent events, responsive layout, search, and remembered theme.
 - One executable and one container. Go serves embedded HTML, CSS, and Alpine.js; the frontend has no build step or runtime dependency on a CDN.
@@ -44,11 +44,23 @@ Open `http://YOUR_SERVER:8090`. The default port can be changed with `DASHBOARD_
 
 ## Cloudflare Tunnel discovery
 
-For remotely managed tunnels, create a Cloudflare API token scoped to your account with the **Cloudflare Tunnel Read** permission. Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`. Optionally set `CLOUDFLARE_TUNNEL_ID` to query one tunnel. The dashboard reads ingress definitions and matches HTTP(S) origins to container names, Compose service names, network aliases, and known host port mappings.
+The dashboard can read the active ingress configuration directly from a running cloudflared connector through its internal metrics server's `/config` endpoint. This works with remotely managed tunnels and requires no Cloudflare API token.
 
-The public URL is added to the matching service automatically. Ambiguous matches are skipped. Account credentials and tunnel tokens stay on the server. A cloudflared connector token is separate from the API token needed to read tunnel configurations.
+Join the same Docker network as cloudflared by copying the included override:
 
-When accessing the dashboard via a public domain, it prefers publicly available application links. Local and Tailscale connections prefer the host through which the dashboard was opened. The access selector can override this behavior. Private-only services have no public link until they are published through a tunnel.
+```sh
+cp compose.cloudflared.yaml compose.override.yaml
+# If needed, set CLOUDFLARED_NETWORK to the existing network name in .env.
+docker compose up -d --build
+```
+
+By default the override uses the existing external network named `tunnel`. The dashboard discovers running cloudflared containers and their private addresses through Arcane, then probes the standard internal metrics ports 20241–20245. For a custom metrics address, set `CLOUDFLARED_URL` (for example, `http://cloudflared:20241`). Keep the metrics server on the private Docker network.
+
+For a connector on another host or an inaccessible metrics endpoint, the Cloudflare API remains an optional fallback. Create a scoped API token with **Cloudflare Tunnel Read**, then set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in `.env`. Optionally set `CLOUDFLARE_TUNNEL_ID` to query one tunnel. The footer shows which source is connected.
+
+Both discovery methods match HTTP(S) origins to container names, Compose service names, network aliases, and known host port mappings. Public URLs are added automatically. Ambiguous matches are skipped; credentials remain on the server.
+
+When accessing the dashboard via a public domain, it prefers publicly available application links. Local and Tailscale connections prefer the host through which the dashboard was opened. The access selector can override this behavior. Private-only services gain a public link when they are published through a tunnel.
 
 ## Automatic icons and optional overrides
 
@@ -74,12 +86,13 @@ Browser (Alpine.js + CSS)
         | HTTP + SSE
 Lavender Dashboard (Go)
         |---- Arcane API (scoped read-only key)
-        |---- Cloudflare API (optional read-only token)
+        |---- cloudflared /config (private Docker network)
+        |---- Cloudflare API (optional fallback)
         |---- selfh.st icon catalog (cached)
         +---- Linux /proc (host statistics)
 ```
 
-Application state is cached in memory and refreshed about every five seconds. Cloudflare routes refresh once per minute. Discovery failures preserve the previous successful application list and show the connection state in the UI.
+Application state is cached in memory and refreshed about every five seconds. Cloudflare routes refresh once per minute, using the local connector first. Discovery failures preserve the previous successful application list and show the connection state in the UI.
 
 Run on a private LAN or tailnet. If publishing the dashboard to the internet, put an authenticated access layer in front of it. The dashboard has no built-in login in v0.1. It exposes metadata and links, and its API keys never leave the backend. It does not need a Docker socket mount.
 
@@ -107,5 +120,6 @@ Alpine.js CSP build 3.17.6 is vendored under `web/vendor`, with its MIT license.
 
 - [Arcane API](https://getarcane.app/docs/reference/api)
 - [Arcane icon labels](https://getarcane.app/docs/reference/compose-labels)
+- [cloudflared metrics endpoint source](https://github.com/cloudflare/cloudflared/blob/master/metrics/metrics.go)
 - [Cloudflare tunnel configuration API](https://developers.cloudflare.com/api/tunnels/config/methods/get/)
 - [Alpine.js CSP build](https://alpinejs.dev/advanced/csp)

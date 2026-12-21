@@ -1,0 +1,11 @@
+# Copy to compose.override.yaml to enable direct cloudflared discovery.
+# The network must already exist and be shared with the cloudflared container.
+services:
+  dashboard:
+    networks:
+      - default
+      - cloudflared
+networks:
+  cloudflared:
+    external: true
+    name: "${CLOUDFLARED_NETWORK:-tunnel}"

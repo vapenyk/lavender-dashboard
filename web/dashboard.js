@@ -130,6 +130,7 @@ document.addEventListener("alpine:init", () => {
     get connectionLabel() { return this.connected && this.snapshot.arcane === "connected" ? "Connected" : "Connecting"; },
     get summary() { return this.snapshot.apps.filter(a => a.state === "running").length + " running · " + this.snapshot.apps.length + " discovered"; },
     get arcaneDot() { return this.snapshot.arcane === "connected" ? "online" : "offline"; },
+    get cloudflareLabel() { return this.snapshot.cloudflareSource && this.snapshot.cloudflare === "connected" ? "connected · " + this.snapshot.cloudflareSource : this.snapshot.cloudflare; },
     get cloudflareDot() { return this.snapshot.cloudflare === "connected" ? "online" : this.snapshot.cloudflare === "unavailable" ? "offline" : ""; },
     get modeLabel() { return "Access: " + (this.mode === "auto" ? detectMode(this.snapshot) : this.mode); },
     get cpuText() { return Number.isFinite(this.snapshot.metrics.cpu) ? this.snapshot.metrics.cpu.toFixed(0) + "%" : "—"; },
