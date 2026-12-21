@@ -1,7 +1,6 @@
 services:
   dashboard:
-    image: lavender-dashboard:local
-    build: .
+    image: "${DASHBOARD_IMAGE:-ghcr.io/vapenyk/lavender-dashboard:latest}"
     container_name: lavender-dashboard
     restart: unless-stopped
     ports:

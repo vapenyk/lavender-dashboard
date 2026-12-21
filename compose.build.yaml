@@ -1,0 +1,5 @@
+# Optional override for building locally from the current source tree.
+services:
+  dashboard:
+    image: lavender-dashboard:local
+    build: .

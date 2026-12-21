@@ -15,7 +15,7 @@ A small, self-hosted applications dashboard for a Linux home server. Built for a
 
 ## Quick start
 
-Requirements: Docker Engine, Compose, and a running Arcane instance. In Arcane, create a scoped API key with `environments:list`, `containers:list`, and `containers:read` permissions. The dashboard uses the same read-only key for container metadata, live container metrics, and recorded metric history.
+Requirements: Docker Engine, Compose, and a running Arcane instance. Public container images are built by GitHub Actions for Linux amd64 and arm64. In Arcane, create a scoped API key with `environments:list`, `containers:list`, and `containers:read` permissions. The dashboard uses the same read-only key for container metadata, live container metrics, and recorded metric history.
 
 ```sh
 git clone https://github.com/vapenyk/lavender-dashboard.git
@@ -38,10 +38,19 @@ Set the following values in `.env`:
 Keep `.env` private. Start the dashboard:
 
 ```sh
-docker compose up -d --build
+docker compose up -d
 ```
 
-Open `http://YOUR_SERVER:8090`. The default port can be changed with `DASHBOARD_PORT` in `.env`.
+Open `http://YOUR_SERVER:8090`. The default port can be changed with `DASHBOARD_PORT` in `.env` (set it to 80 to use the hostname without a port).
+
+The stable image is `ghcr.io/vapenyk/lavender-dashboard:latest`. To select a different channel, set `DASHBOARD_IMAGE` in `.env`. Update an existing installation with:
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+Arcane can also manage updates to the registry image directly.
 
 ## Cloudflare Tunnel discovery
 
@@ -52,7 +61,7 @@ Join the same Docker network as cloudflared by copying the included override:
 ```sh
 cp compose.cloudflared.yaml compose.override.yaml
 # If needed, set CLOUDFLARED_NETWORK to the existing network name in .env.
-docker compose up -d --build
+docker compose up -d
 ```
 
 By default the override uses the existing external network named `tunnel`. The dashboard discovers running cloudflared containers and their private addresses through Arcane, then probes the standard internal metrics ports 20241–20245. For a custom metrics address, set `CLOUDFLARED_URL` (for example, `http://cloudflared:20241`). Keep the metrics server on the private Docker network.
@@ -117,9 +126,37 @@ For ARM64:
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dashboard .
 ```
 
-The Dockerfile builds a static Go binary and copies it into a scratch image with CA certificates required for HTTPS. The container runs as an unprivileged user with a read-only filesystem.
+The Dockerfile cross-compiles a static Go binary for the target architecture on the build host and copies it into a scratch image with CA certificates required for HTTPS. The container runs as an unprivileged user with a read-only filesystem.
+
+To build from source locally instead of pulling the published image, use the included build override:
+
+```sh
+docker compose -f compose.yaml -f compose.build.yaml up -d --build
+```
+
+Include `-f compose.override.yaml` as well if you have enabled the local cloudflared network override.
 
 Alpine.js CSP build 3.17.6 is vendored under `web/vendor`, with its MIT license. The application is licensed under MIT.
+
+## Release channels
+
+GitHub Actions tests the Go code and checks the frontend JavaScript before publishing. Images are published to GitHub Container Registry with these tags:
+
+| Tag | Meaning |
+| --- | --- |
+| `edge` | Most recent successful build from `main`. |
+| `latest` | Most recently published stable release. |
+| `vMAJOR.MINOR.PATCH` | An explicit stable version, for example `v0.2.1`. |
+| `sha-<commit>` | Image built from a specific Git commit. |
+
+Pull requests run checks without publishing. Pushes to `main` publish `edge`. To release a stable version, tag a tested commit and push the tag:
+
+```sh
+git tag v0.2.1
+git push origin v0.2.1
+```
+
+The workflow builds and publishes the same image for Linux amd64 and arm64, updates both the version tag and `latest`, and creates a GitHub Release containing binaries for both architectures and SHA256 checksums. The Go build runs on the native runner and cross-compiles for each architecture.
 
 ## References
 
