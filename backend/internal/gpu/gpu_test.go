@@ -37,3 +37,42 @@ func TestAdrenoDiscovery(t *testing.T) {
 		t.Fatalf("unexpected GPUs: %+v", rows)
 	}
 }
+
+func TestIntelDRMCardFrequencies(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"devices/pci0000:00/0000:00:02.0/vendor":  "0x8086",
+		"devices/pci0000:00/0000:00:02.0/device":  "0x7d55",
+		"devices/pci0000:00/0000:00:02.0/class":   "0x030000",
+		"class/drm/card1/gt_cur_freq_mhz":         "800",
+		"class/drm/card1/gt_max_freq_mhz":         "2200",
+		"class/drm/card1/gt/gt0/rps_cur_freq_mhz": "750",
+		"class/drm/card1/gt/gt0/rps_max_freq_mhz": "2200",
+	}
+	for name, value := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(value), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pciDev := filepath.Join(root, "devices/pci0000:00/0000:00:02.0")
+	if err := os.Symlink("/drivers/i915", filepath.Join(pciDev, "driver")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(pciDev, filepath.Join(root, "class/drm/card1/device")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "class/drm/renderD128"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(pciDev, filepath.Join(root, "class/drm/renderD128/device")); err != nil {
+		t.Fatal(err)
+	}
+	rows := Read(root)
+	if len(rows) != 1 || rows[0].Driver != "i915" || rows[0].CurrentMHz == nil || *rows[0].CurrentMHz != 800 || rows[0].MaximumMHz == nil || *rows[0].MaximumMHz != 2200 {
+		t.Fatalf("unexpected Intel GPU: %+v", rows)
+	}
+}

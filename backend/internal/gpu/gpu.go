@@ -41,7 +41,7 @@ func driver(path string) string {
 func Read(root string) []Device {
 	devices := []Device{}
 	positions := map[string]int{}
-	add := func(path, freq string, render bool) {
+	add := func(path, freq, card string, render bool) {
 		resolved, err := filepath.EvalSymlinks(path)
 		if err != nil {
 			return
@@ -49,6 +49,9 @@ func Read(root string) []Device {
 		if index, ok := positions[resolved]; ok {
 			if freq != "" {
 				applyFrequency(&devices[index], freq)
+			}
+			if card != "" {
+				applyGTFrequency(&devices[index], card)
 			}
 			return
 		}
@@ -87,13 +90,10 @@ func Read(root string) []Device {
 		d.Usage = sysfs.Number(resolved+"/gpu_busy_percent", 1)
 		d.MemoryUsed = sysfs.Number(resolved+"/mem_info_vram_used", 1)
 		d.MemoryTotal = sysfs.Number(resolved+"/mem_info_vram_total", 1)
-		d.CurrentMHz = sysfs.First(d.CurrentMHz, sysfs.Number(resolved+"/gt_cur_freq_mhz", 1))
-		d.MaximumMHz = sysfs.First(d.MaximumMHz, sysfs.Number(resolved+"/gt_max_freq_mhz", 1))
-		// i915 and Xe expose per-GT frequency attributes on newer kernels.
-		for _, gt := range sysfs.Glob(resolved + "/gt/gt*") {
-			d.CurrentMHz = sysfs.First(d.CurrentMHz, sysfs.Number(gt+"/rps_cur_freq_mhz", 1))
-			d.MaximumMHz = sysfs.First(d.MaximumMHz, sysfs.Number(gt+"/rps_max_freq_mhz", 1))
+		if card != "" {
+			applyGTFrequency(&d, card)
 		}
+		applyGTFrequency(&d, resolved)
 		for _, gt := range sysfs.Glob(resolved + "/tile*/gt*/freq0") {
 			d.CurrentMHz = sysfs.First(d.CurrentMHz, sysfs.Number(gt+"/cur_freq", 1))
 			d.MaximumMHz = sysfs.First(d.MaximumMHz, sysfs.Number(gt+"/max_freq", 1))
@@ -119,11 +119,15 @@ func Read(root string) []Device {
 	for _, node := range sysfs.Glob(root + "/class/drm/*") {
 		base := filepath.Base(node)
 		if drmNode.MatchString(base) {
-			add(node+"/device", "", strings.HasPrefix(base, "renderD"))
+			card := ""
+			if strings.HasPrefix(base, "card") {
+				card = node
+			}
+			add(node+"/device", "", card, strings.HasPrefix(base, "renderD"))
 		}
 	}
 	for _, freq := range sysfs.Glob(root + "/class/devfreq/*") {
-		add(freq+"/device", freq, false)
+		add(freq+"/device", freq, "", false)
 	}
 	if len(devices) == 1 && devices[0].Temperature == nil {
 		for _, zone := range sysfs.Glob(root + "/class/thermal/thermal_zone*") {
@@ -141,6 +145,16 @@ func Read(root string) []Device {
 func applyFrequency(d *Device, path string) {
 	d.CurrentMHz = sysfs.First(sysfs.Number(path+"/cur_freq", 1e6), d.CurrentMHz)
 	d.MaximumMHz = sysfs.First(sysfs.Number(path+"/max_freq", 1e6), d.MaximumMHz)
+}
+
+func applyGTFrequency(d *Device, path string) {
+	d.CurrentMHz = sysfs.First(d.CurrentMHz, sysfs.Number(path+"/gt_cur_freq_mhz", 1))
+	d.MaximumMHz = sysfs.First(d.MaximumMHz, sysfs.Number(path+"/gt_max_freq_mhz", 1))
+	// i915 and Xe expose per-GT frequency attributes on newer kernels.
+	for _, gt := range sysfs.Glob(path + "/gt/gt*") {
+		d.CurrentMHz = sysfs.First(d.CurrentMHz, sysfs.Number(gt+"/rps_cur_freq_mhz", 1))
+		d.MaximumMHz = sysfs.First(d.MaximumMHz, sysfs.Number(gt+"/rps_max_freq_mhz", 1))
+	}
 }
 
 var pciOnce sync.Once
