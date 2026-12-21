@@ -22,10 +22,13 @@
   <aside id="dashboard-sidebar" class="sidebar" data-side="left" data-breakpoint="801">
     <nav aria-label="Dashboard sections">
       <header>
-        <a class="flex items-center gap-3 p-2" href="#overview" @click="showOverview">
-          <img src="/fallback.svg" alt="" width="36" height="36" class="rounded-lg">
-          <span class="min-w-0"><strong class="block text-lg font-semibold truncate" x-text="snapshot.name"></strong><small class="block text-muted-foreground text-xs">Home server</small></span>
-        </a>
+        <div class="flex items-center justify-between gap-1">
+          <a class="flex items-center gap-3 p-2 min-w-0" href="#overview" @click="showOverview">
+            <img src="/fallback.svg" alt="" width="36" height="36" class="rounded-lg shrink-0">
+            <span class="min-w-0"><strong class="block text-lg font-semibold truncate" x-text="snapshot.name"></strong><small class="block text-muted-foreground text-xs">Home server</small></span>
+          </a>
+          <button class="btn" data-variant="ghost" data-size="icon" type="button" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="dashboard-sidebar" @click="toggleSidebar"><svg class="size-4" aria-hidden="true"><use href="/navigation.svg#sidebar"></use></svg></button>
+        </div>
       </header>
       <section class="scrollbar scrollbar-thin">
         <div role="group" aria-label="Dashboard">
@@ -35,25 +38,33 @@
 <li><a href="#sensors" :aria-current="onSensors ? 'page' : false" data-size="lg" @click="showSensors"><svg class="size-4 shrink-0" aria-hidden="true"><use href="/navigation.svg#sensors"></use></svg><span>Sensors</span></a></li></ul>
         </div>
       </section>
-      <footer class="p-2">
-        <span class="inline-flex items-center gap-1.5 text-xs" :class="connectionClass"><span class="status-dot"></span><span x-text="connectionLabel"></span></span>
-        <p class="text-xs text-muted-foreground mt-1 break-words" x-text="deviceName"></p>
-      </footer>
-    </nav>
-  </aside>
-  <main class="min-h-dvh min-w-0" @touchstart.passive="beginSwipe" @touchend.passive="finishSwipe" @touchcancel="cancelSwipe">
-    <header class="sticky top-0 z-10 flex justify-between items-center gap-3 border-b px-4 py-3 sm:px-6 bg-background/80 backdrop-blur-md">
-      <a class="mobile-brand flex items-center gap-2" href="#overview" @click="showOverview"><img src="/fallback.svg" alt="" width="30" height="30" class="rounded-lg"><strong x-text="snapshot.name"></strong></a>
-      <span class="desktop-page text-sm font-medium" x-text="pageTitle"></span>
-      <div class="flex items-center gap-3">
-        <span class="inline-flex items-center gap-1.5 text-xs" :class="connectionClass"><span class="status-dot"></span><span x-text="connectionLabel"></span></span>
+      <footer class="p-2 border-t">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <span class="inline-flex items-center gap-1.5 text-xs" :class="connectionClass"><span class="status-dot"></span><span x-text="connectionLabel"></span></span>
+            <p class="text-xs text-muted-foreground mt-1 break-words" x-text="deviceName"></p>
+          </div>
         <button class="btn" data-variant="outline" data-size="icon" type="button" aria-label="Switch color theme" @click="toggleTheme">
           <svg class="size-4 dark-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></svg>
           <svg class="size-4 light-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20.9 13.35a9 9 0 0 1-10.25-10.25A9 9 0 1 0 20.9 13.35Z"/></svg>
         </button>
-      </div>
-    </header>
-    <div class="page-content mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 grid gap-8">
+        </div>
+      </footer>
+    </nav>
+  </aside>
+  <main class="dashboard-main min-w-0" @touchstart.passive="beginSwipe" @touchend.passive="finishSwipe" @touchcancel="cancelSwipe">
+    <div class="page-content px-4 py-6 sm:px-6 lg:px-8 flex flex-col gap-6 scrollbar scrollbar-thin">
+      <div class="sidebar-reopen"><button class="btn" data-variant="ghost" data-size="icon" type="button" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="dashboard-sidebar" @click="toggleSidebar"><svg class="size-4" aria-hidden="true"><use href="/navigation.svg#sidebar"></use></svg></button></div>
+      <header class="mobile-header flex items-center justify-between gap-2">
+        <a class="flex items-center gap-2" href="#overview" @click="showOverview"><img src="/fallback.svg" alt="" width="30" height="30" class="rounded-lg"><strong x-text="snapshot.name"></strong></a>
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1.5 text-xs" :class="connectionClass"><span class="status-dot"></span><span x-text="connectionLabel"></span></span>
+        <button class="btn" data-variant="outline" data-size="icon" type="button" aria-label="Switch color theme" @click="toggleTheme">
+          <svg class="size-4 dark-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></svg>
+          <svg class="size-4 light-only" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20.9 13.35a9 9 0 0 1-10.25-10.25A9 9 0 1 0 20.9 13.35Z"/></svg>
+        </button>
+        </div>
+      </header>
       <section class="grid gap-5" x-show="onOverview" aria-label="Server overview">
         <div>
           <p class="text-xs text-muted-foreground" x-text="clock"></p>
@@ -61,52 +72,44 @@
           <p class="text-sm text-muted-foreground mt-1" x-text="deviceName"></p>
         </div>
         <div class="grid grid-cols-3 gap-2 sm:gap-4 items-start">
-<article class="card bg-card/65 backdrop-blur-md" data-size="sm">
-      <section class="accordion">
-        <details class="transition-details">
-          <summary class="metric-summary">
-            <span class="grid gap-2 min-w-0 w-full">
+          <article class="card bg-card/65 p-0 min-w-0" data-size="sm">
+            <button class="btn overview-metric relative h-auto w-full p-4 whitespace-normal" :data-variant="overviewMetric === 'cpu' ? 'secondary' : 'ghost'" type="button" aria-controls="overview-metric-details" :aria-expanded="overviewMetric === 'cpu'" @click="toggleOverviewMetric('cpu')">
+              <span class="grid gap-2 min-w-0 w-full text-left">
               <span class="flex items-center gap-2 text-muted-foreground text-xs sm:text-sm"><svg class="size-4 shrink-0" aria-hidden="true"><use href="/navigation.svg#cpu"></use></svg>CPU</span>
               <strong class="text-xl sm:text-3xl font-semibold tabular-nums" x-text="cpuText"></strong>
-              <div class="progress" role="progressbar" aria-label="CPU" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="snapshot.metrics.cpu"><span :style="cpuBar"></span></div>
+              <span class="progress" role="progressbar" aria-label="CPU" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="snapshot.metrics.cpu"><span :style="cpuBar"></span></span>
               <small class="text-xs text-muted-foreground" x-text="temperatureText"></small>
-            </span><svg class="size-4 shrink-0" aria-hidden="true"><use href="/navigation.svg#chevron"></use></svg>
-          </summary>
-          <section class="text-sm"><div class="grid gap-2"><p class="text-xs text-muted-foreground" x-text="hardwareHeading"></p>
-            <div class="flex items-baseline justify-between gap-3 border-b py-2"><span class="text-muted-foreground">Load</span><strong class="font-medium text-right" x-text="loadText"></strong></div>
-            <div class="flex items-baseline justify-between gap-3"><span class="text-muted-foreground">Top container</span><strong class="font-medium text-right break-words min-w-0" x-text="topCPUName"></strong></div></div></section>
-        </details>
-      </section>
-    </article><article class="card bg-card/65 backdrop-blur-md" data-size="sm">
-      <section class="accordion">
-        <details class="transition-details">
-          <summary class="metric-summary">
-            <span class="grid gap-2 min-w-0 w-full">
+            </span><svg class="size-4 shrink-0 metric-chevron" aria-hidden="true" :class="overviewMetric === 'cpu' ? 'rotate-180' : ''"><use href="/navigation.svg#chevron"></use></svg>
+            </button>
+          </article>
+          <article class="card bg-card/65 p-0 min-w-0" data-size="sm">
+            <button class="btn overview-metric relative h-auto w-full p-4 whitespace-normal" :data-variant="overviewMetric === 'memory' ? 'secondary' : 'ghost'" type="button" aria-controls="overview-metric-details" :aria-expanded="overviewMetric === 'memory'" @click="toggleOverviewMetric('memory')">
+              <span class="grid gap-2 min-w-0 w-full text-left">
               <span class="flex items-center gap-2 text-muted-foreground text-xs sm:text-sm"><svg class="size-4 shrink-0" aria-hidden="true"><use href="/navigation.svg#memory"></use></svg>Memory</span>
               <strong class="text-xl sm:text-3xl font-semibold tabular-nums" x-text="memoryText"></strong>
-              <div class="progress" role="progressbar" aria-label="Memory" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="memoryPercent"><span :style="memoryBar"></span></div>
+              <span class="progress" role="progressbar" aria-label="Memory" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="memoryPercent"><span :style="memoryBar"></span></span>
               <small class="text-xs text-muted-foreground" x-text="memoryTotal"></small>
-            </span><svg class="size-4 shrink-0" aria-hidden="true"><use href="/navigation.svg#chevron"></use></svg>
-          </summary>
-          <section class="text-sm"><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">Available</span><strong class="font-medium text-right break-words min-w-0" x-text="memoryAvailableText"></strong></div><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">Swap</span><strong class="font-medium text-right break-words min-w-0" x-text="swapText"></strong></div><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">Top container</span><strong class="font-medium text-right break-words min-w-0" x-text="topRAMName"></strong></div></section>
-        </details>
-      </section>
-    </article><article class="card bg-card/65 backdrop-blur-md" data-size="sm">
-      <section class="accordion">
-        <details class="transition-details">
-          <summary class="metric-summary">
-            <span class="grid gap-2 min-w-0 w-full">
+            </span><svg class="size-4 shrink-0 metric-chevron" aria-hidden="true" :class="overviewMetric === 'memory' ? 'rotate-180' : ''"><use href="/navigation.svg#chevron"></use></svg>
+            </button>
+          </article>
+          <article class="card bg-card/65 p-0 min-w-0" data-size="sm">
+            <button class="btn overview-metric relative h-auto w-full p-4 whitespace-normal" :data-variant="overviewMetric === 'storage' ? 'secondary' : 'ghost'" type="button" aria-controls="overview-metric-details" :aria-expanded="overviewMetric === 'storage'" @click="toggleOverviewMetric('storage')">
+              <span class="grid gap-2 min-w-0 w-full text-left">
               <span class="flex items-center gap-2 text-muted-foreground text-xs sm:text-sm"><svg class="size-4 shrink-0" aria-hidden="true"><use href="/navigation.svg#storage"></use></svg>Storage</span>
               <strong class="text-xl sm:text-3xl font-semibold tabular-nums" x-text="storageText"></strong>
-              <div class="progress" role="progressbar" aria-label="Storage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="storagePercent"><span :style="storageBar"></span></div>
+              <span class="progress" role="progressbar" aria-label="Storage" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="storagePercent"><span :style="storageBar"></span></span>
               <small class="text-xs text-muted-foreground" x-text="storageTotal"></small>
-            </span><svg class="size-4 shrink-0" aria-hidden="true"><use href="/navigation.svg#chevron"></use></svg>
-          </summary>
-          <section class="text-sm"><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">Available</span><strong class="font-medium text-right break-words min-w-0" x-text="diskAvailableText"></strong></div></section>
-        </details>
-      </section>
-    </article>
+            </span><svg class="size-4 shrink-0 metric-chevron" aria-hidden="true" :class="overviewMetric === 'storage' ? 'rotate-180' : ''"><use href="/navigation.svg#chevron"></use></svg>
+            </button>
+          </article>
         </div>
+        <article id="overview-metric-details" class="card bg-card/65" data-size="sm" x-show="overviewMetric" x-transition.opacity>
+          <section class="text-sm" x-show="overviewMetric === 'cpu'"><h3 class="font-medium mb-2">CPU details</h3><div class="grid gap-2"><p class="text-xs text-muted-foreground" x-text="hardwareHeading"></p>
+            <div class="flex items-baseline justify-between gap-3 border-b py-2"><span class="text-muted-foreground">Load</span><strong class="font-medium text-right" x-text="loadText"></strong></div>
+            <div class="flex items-baseline justify-between gap-3"><span class="text-muted-foreground">Top container</span><strong class="font-medium text-right break-words min-w-0" x-text="topCPUName"></strong></div></div></section>
+          <section class="text-sm" x-show="overviewMetric === 'memory'"><h3 class="font-medium mb-2">Memory details</h3><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">Available</span><strong class="font-medium text-right break-words min-w-0" x-text="memoryAvailableText"></strong></div><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">Swap</span><strong class="font-medium text-right break-words min-w-0" x-text="swapText"></strong></div><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">Top container</span><strong class="font-medium text-right break-words min-w-0" x-text="topRAMName"></strong></div></section>
+          <section class="text-sm" x-show="overviewMetric === 'storage'"><h3 class="font-medium mb-2">Storage details</h3><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">Available</span><strong class="font-medium text-right break-words min-w-0" x-text="diskAvailableText"></strong></div></section>
+        </article>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
           <span class="inline-flex items-center gap-1.5"><svg class="size-4 shrink-0" aria-hidden="true"><use href="/navigation.svg#clock"></use></svg> Up <strong class="font-medium text-foreground" x-text="uptimeText"></strong></span>
           <span x-text="summary"></span>
@@ -191,24 +194,29 @@
       <input type="hidden" value="cpu">
     </div></div>
           </div>
-          <div class="rounded-lg border bg-card/65 min-w-0">
+          <div class="container-list rounded-lg border bg-card/65 min-w-0">
             <div class="container-columns container-head text-xs text-muted-foreground bg-muted/40 px-3 py-3 rounded-t-lg">
               <span>Container</span><span>Status</span><span>CPU</span><span>RAM</span><span>Network ↓ / ↑</span><span>Disk R / W</span><span>PIDs</span><span></span>
             </div>
             <section class="accordion" aria-label="Container metrics">
               <template x-for="row in resourceRows" :key="row.id">
                 <details class="transition-details" :data-resource-id="row.id" :open="row.id === selectedID" @toggle="resourceToggled(row.id, $event)">
-                  <summary class="container-columns resource-summary text-sm px-3">
+                  <summary class="container-columns resource-summary text-sm px-3 rounded-lg">
                     <span class="container-name grid gap-1 min-w-0"><strong class="font-medium truncate" x-text="row.name"></strong><span class="text-muted-foreground text-xs truncate" x-text="row.image"></span></span>
-                    <span class="inline-flex items-center gap-1.5 text-xs" :class="row.stateClass"><span class="status-dot"></span><span x-text="row.stateText"></span></span>
+                    <span class="container-state inline-flex items-center gap-1.5 text-xs" :class="row.stateClass"><span class="status-dot"></span><span x-text="row.stateText"></span></span>
                     <span class="grid gap-1 min-w-0"><span class="mobile-label">CPU</span><strong class="font-medium tabular-nums" x-text="row.cpuText"></strong><div class="progress" role="progressbar" aria-label="Container CPU" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="row.cpuPercentOfHost"><span :style="row.cpuBar"></span></div></span>
                     <span class="grid gap-1 min-w-0"><span class="mobile-label">RAM</span><strong class="font-medium tabular-nums" x-text="row.memoryText"></strong><div class="progress" role="progressbar" aria-label="Container RAM" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="row.memoryPercent"><span :style="row.memoryBar"></span></div></span>
-                    <span class="grid gap-1 text-xs tabular-nums"><span class="mobile-label">Network ↓ / ↑</span><span x-text="row.rx"></span><span class="text-muted-foreground" x-text="row.tx"></span></span>
-                    <span class="grid gap-1 text-xs tabular-nums"><span class="mobile-label">Disk R / W</span><span x-text="row.read"></span><span class="text-muted-foreground" x-text="row.write"></span></span>
-                    <span class="text-xs tabular-nums"><span class="mobile-label">PIDs </span><span x-text="row.pids"></span></span>
+                    <span class="resource-secondary grid gap-1 text-xs tabular-nums"><span class="mobile-label">Network ↓ / ↑</span><span x-text="row.rx"></span><span class="text-muted-foreground" x-text="row.tx"></span></span>
+                    <span class="resource-secondary grid gap-1 text-xs tabular-nums"><span class="mobile-label">Disk R / W</span><span x-text="row.read"></span><span class="text-muted-foreground" x-text="row.write"></span></span>
+                    <span class="resource-secondary text-xs tabular-nums"><span class="mobile-label">PIDs </span><span x-text="row.pids"></span></span>
                     <svg class="size-4 shrink-0" aria-hidden="true"><use href="/navigation.svg#chevron"></use></svg>
                   </summary>
                   <template x-if="row.id === selectedID"><section class="history-panel grid gap-3 pt-2" aria-label="Container history">
+      <div class="mobile-resource-details text-xs grid gap-2 border-b pb-3">
+        <div class="flex justify-between gap-2"><span class="text-muted-foreground">Network ↓ / ↑</span><span class="tabular-nums text-right"><span x-text="row.rx"></span> / <span x-text="row.tx"></span></span></div>
+        <div class="flex justify-between gap-2"><span class="text-muted-foreground">Disk R / W</span><span class="tabular-nums text-right"><span x-text="row.read"></span> / <span x-text="row.write"></span></span></div>
+        <div class="flex justify-between gap-2"><span class="text-muted-foreground">PIDs</span><span x-text="row.pids"></span></div>
+      </div>
       <div class="flex flex-wrap items-center justify-between gap-3"><p class="text-sm text-muted-foreground" x-text="historyCaption"></p>
         <div class="select" id="history-range" x-init="initializeSelect($el, historyRange)" @change="updateSelect('historyRange', $event)">
       <button type="button" id="history-range-trigger" aria-label="History range" aria-haspopup="listbox" aria-expanded="false" aria-controls="history-range-options" class="w-full sm:w-40">
@@ -282,18 +290,18 @@
         <div class="empty border rounded-lg" x-show="noSensorChips"><div class="empty-header"><h3 x-text="sensorEmptyText"></h3></div></div>
         <p class="text-xs text-muted-foreground" x-show="hasSensorChips">Kernel-reported sensor values and limits. Power includes device-specific corrections.</p>
       </section>
-      <footer class="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground border-t pt-4">
+    </div>
+      <footer class="dashboard-footer flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground border-t px-4 py-3 sm:px-6 lg:px-8">
         <span class="inline-flex items-center gap-1.5"><span class="status-dot" :class="dockerDot"></span> Docker <span x-text="snapshot.docker"></span></span>
         <span class="inline-flex items-center gap-1.5"><span class="status-dot" :class="cloudflareDot"></span> Cloudflare <span x-text="cloudflareLabel"></span></span>
         <span class="ms-auto" x-text="modeLabel"></span>
       </footer>
-    </div>
   </main>
   <nav class="mobile-dock fixed z-20 flex items-center gap-1 p-1.5 rounded-2xl border shadow-lg bg-background/70 backdrop-blur-lg" aria-label="Mobile dashboard sections" @touchstart.passive="beginSwipe" @touchend.passive="finishSwipe" @touchcancel="cancelSwipe">
-<button class="btn flex-1 flex-col h-auto py-2 gap-1" type="button" :data-variant="onOverview ? 'secondary' : 'ghost'" :aria-current="onOverview ? 'page' : false" @click="showOverview"><svg class="size-5" aria-hidden="true"><use href="/navigation.svg#overview"></use></svg><span class="text-xs">Overview</span></button>
-<button class="btn flex-1 flex-col h-auto py-2 gap-1" type="button" :data-variant="onResources ? 'secondary' : 'ghost'" :aria-current="onResources ? 'page' : false" @click="showResources"><svg class="size-5" aria-hidden="true"><use href="/navigation.svg#resources"></use></svg><span class="text-xs">Resources</span></button>
-<button class="btn flex-1 flex-col h-auto py-2 gap-1" type="button" :data-variant="onPower ? 'secondary' : 'ghost'" :aria-current="onPower ? 'page' : false" @click="showPower"><svg class="size-5" aria-hidden="true"><use href="/navigation.svg#power"></use></svg><span class="text-xs">Power</span></button>
-<button class="btn flex-1 flex-col h-auto py-2 gap-1" type="button" :data-variant="onSensors ? 'secondary' : 'ghost'" :aria-current="onSensors ? 'page' : false" @click="showSensors"><svg class="size-5" aria-hidden="true"><use href="/navigation.svg#sensors"></use></svg><span class="text-xs">Sensors</span></button>
+<button class="btn flex-1 flex-col h-auto py-2 gap-1 rounded-xl" type="button" :data-variant="onOverview ? 'secondary' : 'ghost'" :aria-current="onOverview ? 'page' : false" @click="showOverview"><svg class="size-5" aria-hidden="true"><use href="/navigation.svg#overview"></use></svg><span class="text-xs">Overview</span></button>
+<button class="btn flex-1 flex-col h-auto py-2 gap-1 rounded-xl" type="button" :data-variant="onResources ? 'secondary' : 'ghost'" :aria-current="onResources ? 'page' : false" @click="showResources"><svg class="size-5" aria-hidden="true"><use href="/navigation.svg#resources"></use></svg><span class="text-xs">Resources</span></button>
+<button class="btn flex-1 flex-col h-auto py-2 gap-1 rounded-xl" type="button" :data-variant="onPower ? 'secondary' : 'ghost'" :aria-current="onPower ? 'page' : false" @click="showPower"><svg class="size-5" aria-hidden="true"><use href="/navigation.svg#power"></use></svg><span class="text-xs">Power</span></button>
+<button class="btn flex-1 flex-col h-auto py-2 gap-1 rounded-xl" type="button" :data-variant="onSensors ? 'secondary' : 'ghost'" :aria-current="onSensors ? 'page' : false" @click="showSensors"><svg class="size-5" aria-hidden="true"><use href="/navigation.svg#sensors"></use></svg><span class="text-xs">Sensors</span></button>
   </nav>
   <dialog class="dialog app-dialog" x-ref="appDialog" aria-labelledby="app-dialog-title" @pointerdown="acceptDialogInteraction" @keydown="acceptDialogInteraction" @click.capture="guardDialogClick" @click="dismissBackdrop" @close="appDialogClosed">
     <div class="sm:max-w-md bg-popover/90 backdrop-blur-lg">

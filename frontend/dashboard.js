@@ -266,7 +266,7 @@ document.addEventListener("alpine:init", () => {
         chartData: {
           datasets: [{
             label, data: points, borderColor: stroke, borderWidth: 1.8,
-            backgroundColor: stroke + "18", pointRadius: 0, pointHoverRadius: 4,
+            backgroundColor: stroke + "18", pointBackgroundColor: stroke, pointBorderColor: stroke, pointRadius: 0, pointHoverRadius: 4,
             fill: true, tension: 0.22
           }]
         },
@@ -285,7 +285,11 @@ document.addEventListener("alpine:init", () => {
           plugins: {
             tooltip: { callbacks: {
               title: items => items.length ? labelTime(items[0].parsed.x) : "",
-              label: item => label + ": " + format(item.parsed.y)
+              label: item => {
+                // Basecoat's external tooltip displays the formatted tooltip item.
+                item.formattedValue = format(item.parsed.y);
+                return label + ": " + item.formattedValue;
+              }
             } }
           }
         }
@@ -297,6 +301,7 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("dashboard", () => ({
     snapshot: initial,
     query: "",
+    overviewMetric: "",
     mode: storage.get("lavender-mode", "auto"),
     theme: storage.get("lavender-theme", "dark"),
     lastManager: storage.get("lavender-manager", ""),
@@ -325,6 +330,11 @@ document.addEventListener("alpine:init", () => {
 
     init() {
       this.applyTheme();
+      const sidebar = document.getElementById("dashboard-sidebar");
+      if (storage.get("lavender-sidebar", "open") === "closed") {
+        sidebar.dataset.initialOpen = "false";
+        if (sidebar.dataset.sidebarInitialized && matchMedia("(min-width: 801px)").matches) sidebar.close();
+      }
       this.navigateFromHash();
       this.tick();
       this.clockTimer = setInterval(() => this.tick(), 30000);
@@ -395,11 +405,21 @@ document.addEventListener("alpine:init", () => {
     },
     rememberPrimaryManager() { this.rememberManager(this.primaryManager?.id); },
     chooseManager(id) { this.rememberManager(id); },
+    toggleSidebar() {
+      const sidebar = document.getElementById("dashboard-sidebar");
+      if (!sidebar.toggle) return;
+      sidebar.toggle();
+      storage.set("lavender-sidebar", sidebar.getAttribute("aria-hidden") === "true" ? "closed" : "open");
+    },
+    toggleOverviewMetric(metric) {
+      this.overviewMetric = this.overviewMetric === metric ? "" : metric;
+    },
     navigate(page) {
       if (!pages.includes(page) || this.page === page) return;
       if (this.page === "resources") this.closeResource();
       this.page = page;
       if (window.location.hash !== "#" + page) window.location.hash = page;
+      document.querySelector(".page-content")?.scrollTo(0, 0);
       window.scrollTo(0, 0);
     },
     navigateFromHash() {
