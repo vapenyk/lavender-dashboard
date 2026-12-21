@@ -28,6 +28,7 @@
       <button type="button" :class="overviewTabClass" :aria-pressed="onOverview" @click="showOverview">Overview</button>
       <button type="button" :class="resourcesTabClass" :aria-pressed="onResources" @click="showResources">Resources</button>
       <button type="button" :class="powerTabClass" :aria-pressed="onPower" @click="showPower">Power</button>
+      <button type="button" :class="sensorsTabClass" :aria-pressed="onSensors" @click="showSensors">Sensors</button>
     </nav>
     <section class="overview" x-show="onOverview" aria-label="Server overview">
       <div class="overview-heading"><div><h2>Overview</h2><p x-text="summary"></p></div><div class="time" x-text="clock"></div></div>
@@ -123,7 +124,6 @@
           <div class="core-grid"><template x-for="core in coreRows" :key="core.id"><div class="core-item"><div><span x-text="core.label"></span><strong x-text="core.usageText"></strong></div><div class="meter"><div :style="core.bar"></div></div><small x-text="core.freq"></small></div></template></div>
         </article>
         <article class="system-card"><h4>Memory &amp; storage</h4><p>Host filesystem and swap</p><div class="system-fact"><span>RAM available</span><strong x-text="memoryAvailableText"></strong></div><div class="system-fact"><span>Swap</span><strong x-text="swapText"></strong></div><div class="system-fact"><span>Disk available</span><strong x-text="diskAvailableText"></strong></div><div class="system-fact"><span>CPU load (1 / 5 / 15 min)</span><strong x-text="loadText"></strong></div></article>
-        <article class="system-card" x-show="hasSensors"><h4>Thermal sensors</h4><p>Kernel-reported temperatures</p><div class="sensor-list"><template x-for="sensor in sensorRows" :key="sensor.key"><div class="system-fact"><span x-text="sensor.name"></span><strong x-text="sensor.label"></strong></div></template></div></article>
       </div>
       <div x-show="hasGPU">
         <div class="resource-heading"><div><h3>Graphics</h3><p>GPU devices and available driver measurements</p></div></div>
@@ -166,6 +166,42 @@
         </template>
       </div>
       <div class="empty" x-show="noPowerRows"><h3>No power sensors available</h3><p>Measurements appear when the kernel or a configured UPS exposes them.</p></div>
+    </section>
+    <section x-show="onSensors" aria-label="Sensors">
+      <div class="overview-heading sensor-heading">
+        <div><h2>Sensors</h2><p x-text="sensorSummary"></p></div>
+        <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.5 4.5"/></svg><input type="search" x-model="sensorQuery" placeholder="Filter sensors" aria-label="Filter sensors"></div>
+      </div>
+      <div class="sensor-grid">
+        <template x-for="chip in sensorChips" :key="chip.id">
+          <article class="system-card sensor-card">
+            <div class="sensor-card-heading">
+              <div><h4 x-text="chip.name"></h4><p :title="chip.device" x-text="chip.deviceText"></p></div>
+              <span class="sensor-status" :class="chip.statusClass" x-text="chip.statusText"></span>
+            </div>
+            <div class="sensor-overview">
+              <template x-for="category in chip.summary" :key="category.kind">
+                <div class="system-fact"><span x-text="category.label"></span><strong x-text="category.value"></strong></div>
+              </template>
+            </div>
+            <details class="sensor-details">
+              <summary><span x-text="chip.countText"></span><span class="muted">Details</span></summary>
+              <div class="sensor-readings">
+                <template x-for="reading in chip.readings" :key="reading.id">
+                  <div class="sensor-reading">
+                    <div class="sensor-reading-main"><span x-text="reading.name"></span><strong x-text="reading.valueText"></strong></div>
+                    <small x-text="reading.categoryText"></small>
+                    <small x-show="reading.limitText" x-text="reading.limitText"></small>
+                    <small x-show="reading.alertText" :class="reading.alertClass" x-text="reading.alertText"></small>
+                  </div>
+                </template>
+              </div>
+            </details>
+          </article>
+        </template>
+      </div>
+      <div class="empty" x-show="noSensorChips"><h3 x-text="sensorEmptyText"></h3></div>
+      <p class="sensor-footnote" x-show="hasSensorChips">Kernel-reported sensor values and limits. The Power tab includes device-specific corrections.</p>
     </section>
     <footer><span><span class="dot" :class="arcaneDot"></span> Arcane <span x-text="snapshot.arcane"></span></span><span><span class="dot" :class="cloudflareDot"></span> Cloudflare <span x-text="cloudflareLabel"></span></span><span class="footer-mode" x-text="modeLabel"></span></footer>
   </main>

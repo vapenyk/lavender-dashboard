@@ -12,6 +12,7 @@ import (
 	"github.com/vapenyk/lavender-dashboard/backend/internal/gpu"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/host"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/power"
+	"github.com/vapenyk/lavender-dashboard/backend/internal/sensors"
 )
 
 type snapshot struct {
@@ -20,6 +21,7 @@ type snapshot struct {
 	TailscaleHost    string             `json:"tailscaleHost"`
 	Apps             []apps.App         `json:"apps"`
 	Power            power.Snapshot     `json:"power"`
+	Sensors          []sensors.Chip     `json:"sensors"`
 	GPUs             []gpu.Device       `json:"gpus"`
 	Metrics          host.Metrics       `json:"metrics"`
 	Hardware         host.Hardware      `json:"hardware"`
@@ -57,7 +59,8 @@ func refresh(s *state, c arcane.Client, cf cloudflare.Client, cfg config) {
 	var lastContainers []arcane.Container
 	for {
 		v := s.get()
-		v.Metrics = hostCollector.Read()
+		v.Sensors = sensors.Read(host.SysRoot())
+		v.Metrics = hostCollector.Read(v.Sensors)
 		v.Power = powerCollector.Collect(context.Background(), host.SysRoot())
 		v.GPUs = gpu.Read(host.SysRoot())
 		for _, reading := range v.Power.Readings {

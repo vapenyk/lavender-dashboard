@@ -94,6 +94,7 @@ For a custom metrics port, set `CLOUDFLARED_URL=http://cloudflared:20241`. If th
 - Links use the network through which you opened the dashboard. Use the access selector to choose LAN, Tailscale or public links.
 - The Resources tab displays CPU, RAM, network traffic, disk I/O, system information and container metric history.
 - Host hardware is detected from Linux. Available temperature, frequency, battery and GPU metrics appear automatically.
+- The Sensors tab groups hardware monitoring channels by device, with live values, thresholds and alarms. See [hardware sensors](backend/internal/sensors/README.md).
 - The Power tab shows available input, battery, CPU package and rail measurements, with optional UPS monitoring. See [Power telemetry](backend/internal/power/README.md) for supported interfaces and measurement scope.
 - Services without published web ports still appear with their status.
 
@@ -159,6 +160,7 @@ backend/
     host/            Host identification, CPU, memory and storage metrics
     power/           Power telemetry providers
     gpu/             Graphics discovery and telemetry
+    sensors/         Hardware sensors and thermal zones
     sysfs/           Linux sysfs readers
     httpclient/      Shared HTTP transport and JSON requests
 frontend/            HTML, CSS, Alpine.js and embedded assets

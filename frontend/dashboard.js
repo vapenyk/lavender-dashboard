@@ -2,7 +2,7 @@ document.addEventListener("alpine:init", () => {
   const currentHost = window.location.hostname;
   const initial = {
     name: "Lavender", lanHost: "lavender.local", tailscaleHost: "",
-    apps: [], resources: [], hardware: {}, metrics: {}, power: {}, gpus: [], arcane: "connecting", cloudflare: "not configured"
+    apps: [], resources: [], hardware: {}, metrics: {}, power: {}, gpus: [], sensors: [], arcane: "connecting", cloudflare: "not configured"
   };
 
   const storage = {
@@ -27,6 +27,57 @@ document.addEventListener("alpine:init", () => {
   const textPercent = value => Number.isFinite(value) ? value.toFixed(0) + "%" : "—";
   const width = value => "width:" + (Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0) + "%";
   const percent = (used, total) => total > 0 ? Math.max(0, Math.min(100, used / total * 100)) : 0;
+
+  const sensorKinds = {
+    temperature: "Temperature", fan: "Fan speed", voltage: "Voltage", current: "Current",
+    power: "Power", energy: "Energy", humidity: "Humidity", pwm: "Fan duty",
+    frequency: "Frequency", intrusion: "Chassis intrusion"
+  };
+
+  function sensorValue(reading, value = reading.value) {
+    if (reading.kind === "intrusion") return Number.isFinite(value) ? value ? "Opened" : "Closed" : "—";
+    const precision = { "°C": 1, RPM: 0, V: 3, A: 3, W: 2, J: 1, "%": 1, MHz: 0 }[reading.unit] ?? 2;
+    return unit(value, reading.unit || "", precision).trim();
+  }
+
+  function sensorChip(chip, query) {
+    const matchesChip = [chip.name, chip.device, chip.source].join(" ").toLowerCase().includes(query);
+    const readings = (chip.readings || []).filter(r => matchesChip || [r.name, r.kind, r.attribute, sensorKinds[r.kind]].join(" ").toLowerCase().includes(query));
+    if (!readings.length) return null;
+    const categories = new Map();
+    const alerts = readings.flatMap(r => r.alerts || []);
+    for (const r of readings) {
+      if (!categories.has(r.kind)) categories.set(r.kind, []);
+      categories.get(r.kind).push(r);
+    }
+    const summary = [...categories.entries()].map(([kind, rows]) => {
+      const measured = rows.filter(r => Number.isFinite(r.value));
+      const values = measured.map(r => r.value);
+      let value = "—";
+      if (values.length) {
+        const min = Math.min(...values), max = Math.max(...values);
+        value = kind === "intrusion" ? sensorValue(rows[0], max) :
+          min === max ? sensorValue(rows[0], max) : sensorValue(rows[0], min) + " – " + sensorValue(rows[0], max);
+      }
+      return { kind, label: sensorKinds[kind] || kind, value };
+    });
+    const critical = alerts.some(a => a.level === "critical");
+    return {
+      ...chip, summary,
+      deviceText: chip.device ? chip.device.split("/").at(-1) + " · hwmon" : chip.source === "thermal" ? "Linux thermal" : "Linux hwmon",
+      countText: readings.length + (readings.length === 1 ? " reading" : " readings"),
+      statusText: alerts.length ? alerts.length + (alerts.length === 1 ? " alert" : " alerts") : "No alerts",
+      statusClass: critical ? "sensor-critical" : alerts.length ? "sensor-warning" : "sensor-ok",
+      readings: readings.map(r => ({
+        ...r,
+        categoryText: [sensorKinds[r.kind] || r.kind, r.attribute].filter(Boolean).join(" · "),
+        valueText: sensorValue(r),
+        limitText: (r.limits || []).map(l => l.name + " " + sensorValue(r,l.value)).join(" · "),
+        alertText: (r.alerts || []).map(a => a.message).join(" · "),
+        alertClass: r.alerts?.some(a => a.level === "critical") ? "sensor-critical" : "sensor-warning"
+      }))
+    };
+  }
 
   function detectMode(snapshot) {
     const host = currentHost.toLowerCase().replace(/^\[|\]$/g, "");
@@ -153,6 +204,7 @@ document.addEventListener("alpine:init", () => {
     connected: false,
     page: "overview",
     resourceQuery: "",
+    sensorQuery: "",
     sortBy: "cpu",
     selectedID: "",
     historyRange: "1h",
@@ -194,6 +246,7 @@ document.addEventListener("alpine:init", () => {
     showOverview() { this.page = "overview"; },
     showResources() { this.page = "resources"; },
     showPower() { this.page = "power"; },
+    showSensors() { this.page = "sensors"; },
     openResource(id) {
       this.page = "resources";
       this.selectedID = id;
@@ -224,15 +277,33 @@ document.addEventListener("alpine:init", () => {
     get onResources() { return this.page === "resources"; },
     get onPower() { return this.page === "power"; },
     get powerTabClass() { return this.onPower ? "active" : ""; },
+    get onSensors() { return this.page === "sensors"; },
+    get sensorsTabClass() { return this.onSensors ? "active" : ""; },
+    get sensorChips() {
+      const query = this.sensorQuery.trim().toLowerCase();
+      return (this.snapshot.sensors || []).map(chip => sensorChip(chip,query)).filter(Boolean);
+    },
+    get sensorSummary() {
+      const chips = this.snapshot.sensors || [];
+      const readings = chips.flatMap(c => c.readings || []);
+      const alerts = readings.flatMap(r => r.alerts || []);
+      const critical = alerts.filter(a => a.level === "critical").length;
+      const warnings = alerts.length - critical;
+      return chips.length + " devices · " + readings.length + " readings · " +
+        (alerts.length ? critical + " critical · " + warnings + " warnings" : "No alerts");
+    },
+    get noSensorChips() { return this.sensorChips.length === 0; },
+    get hasSensorChips() { return this.sensorChips.length > 0; },
+    get sensorEmptyText() { return this.sensorQuery ? "No matching sensors" : "No readable hardware sensors"; },
     get powerSummary() {
       const p = this.snapshot.power || {};
       return [
-        { label: "Input power", value: unit(p.inputW, "W"), detail: "External DC input" },
-        { label: "Battery charging", value: unit(p.chargeW, "W"), detail: "Power into batteries" },
-        { label: "Battery discharge", value: unit(p.dischargeW, "W"), detail: "Power from batteries" },
-        { label: "System power estimate", value: unit(p.systemW, "W"), detail: "Input minus net battery charging" },
-        { label: "CPU package power", value: unit(p.cpuW, "W"), detail: "Measured energy counter rate" }
-      ];
+        { label: "Input power", value: p.inputW, detail: "External DC input" },
+        { label: "Battery charging", value: p.chargeW, detail: "Power into batteries" },
+        { label: "Battery discharge", value: p.dischargeW, detail: "Power from batteries" },
+        { label: "System power estimate", value: p.systemW, detail: "Input minus net battery charging" },
+        { label: "CPU package power", value: p.cpuW, detail: "Measured energy counter rate" }
+      ].filter(metric => Number.isFinite(metric.value)).map(metric => ({ ...metric, value: unit(metric.value, "W") }));
     },
     get powerRows() {
       const kinds = { input: "Power input", battery: "Battery", cpu: "CPU package", domain: "Energy domain", sensor: "Hardware sensor", ups: "UPS" };
@@ -290,8 +361,6 @@ document.addEventListener("alpine:init", () => {
       ...c, label: "Core " + c.id, usageText: textPercent(c.usage), bar: width(c.usage),
       freq: Number.isFinite(c.currentMHz) ? Math.round(c.currentMHz) + " MHz" + (c.maximumMHz ? " / " + Math.round(c.maximumMHz) : "") : "Frequency unavailable"
     })); },
-    get sensorRows() { return (this.snapshot.metrics.sensors || []).map((s, i) => ({ ...s, key: s.name + i, label: s.temp.toFixed(1) + " °C" })); },
-    get hasSensors() { return this.sensorRows.length > 0; },
     get resourceCount() { return this.snapshot.resources.length; },
     get resourceRows() {
       const q = this.resourceQuery.toLowerCase().trim();

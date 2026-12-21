@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/vapenyk/lavender-dashboard/backend/internal/sensors"
 	"github.com/vapenyk/lavender-dashboard/backend/internal/sysfs"
 )
 
@@ -65,7 +66,7 @@ func cpuPercent(now, before cpuTimes) *float64 {
 
 type Collector struct{ previous map[string]cpuTimes }
 
-func (c *Collector) Read() Metrics {
+func (c *Collector) Read(chips []sensors.Chip) Metrics {
 	if c.previous == nil {
 		c.previous = make(map[string]cpuTimes)
 	}
@@ -158,20 +159,24 @@ func (c *Collector) Read() Metrics {
 			}
 		}
 	}
-	zones, _ := filepath.Glob(sys + "/class/thermal/thermal_zone*")
-	for _, zone := range zones {
-		name := sysfs.Text(zone + "/type")
-		temp := readNumber(zone + "/temp")
-		if name == "" || temp == nil {
-			continue
-		}
-		value := *temp / 1000
-		m.Sensors = append(m.Sensors, ThermalSensor{Name: name, Temp: value})
-		normalized := strings.ToLower(name)
-		if strings.Contains(normalized, "cpu") || strings.Contains(normalized, "pkg_temp") {
-			if m.CPUTemperature == nil || value > *m.CPUTemperature {
-				v := value
-				m.CPUTemperature = &v
+	for _, chip := range chips {
+		for _, reading := range chip.Readings {
+			if reading.Kind != "temperature" || reading.Value == nil {
+				continue
+			}
+			value := *reading.Value
+			if chip.Source == sensors.ThermalSource {
+				m.Sensors = append(m.Sensors, ThermalSensor{Name: reading.Name, Temp: value})
+			}
+			name := strings.ToLower(reading.Name)
+			// CPU zones and CPU-specific hwmon drivers provide the host summary.
+			cpu := chip.Source == sensors.ThermalSource && (strings.Contains(name, "cpu") || strings.Contains(name, "pkg_temp"))
+			switch chip.Name {
+			case "coretemp", "k10temp", "zenpower", "cpu_thermal":
+				cpu = true
+			}
+			if cpu && (m.CPUTemperature == nil || value > *m.CPUTemperature) {
+				m.CPUTemperature = &value
 			}
 		}
 	}
