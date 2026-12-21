@@ -125,27 +125,21 @@ document.addEventListener("alpine:init", () => {
     const chosen = mode === "auto" ? detected : mode;
     const running = app.state === "running";
     const primary = running ? unique.find(x => x.mode === chosen) : null;
-    const resources = [];
-    if (Number.isFinite(app.cpu)) resources.push(app.cpu.toFixed(1) + "% CPU");
-    if (Number.isFinite(app.memory)) resources.push(formatBytes(app.memory));
     const ports = (app.ports || []).map(p => p.publicPort);
     return {
       ...app,
       icon: (theme === "light" ? app.iconLight : app.iconDark) || "/fallback.svg",
-      iconAlt: app.name + " icon",
       projectText: app.project || app.image.split(":")[0],
       stateText: app.state ? app.state.charAt(0).toUpperCase() + app.state.slice(1) : "Unknown",
       stateClass: running ? "online" : "offline",
       portText: ports.length ? "TCP " + [...new Set(ports)].join(", ") : app.publicUrls?.length ? "Tunnel" : "Internal service",
-      resourceText: resources.join(" · "),
       cpuText: formatCPU(app.cpu),
       memoryText: formatBytes(app.memory),
       href: primary?.href || "",
       hasLink: !!primary,
       noLink: !primary,
       noLinkText: !running ? "Service is stopped" : "No " + (chosen === "public" ? "public" : chosen === "tailscale" ? "Tailscale" : "LAN") + " link",
-      links: running ? unique : [],
-      hasAlternates: running && (unique.length > 1 || (!primary && unique.length > 0))
+      links: running ? unique : []
     };
   }
 
@@ -159,7 +153,7 @@ document.addEventListener("alpine:init", () => {
     } catch { return href; }
   }
 
-  function managerView(app, snapshot, mode, lastID) {
+  function managerView(app, snapshot, mode) {
     if (app.state !== "running") return null;
     const detected = detectMode(snapshot);
     const links = [
@@ -176,19 +170,19 @@ document.addEventListener("alpine:init", () => {
       id: app.id,
       name: app.name,
       href,
-      short: href.replace(/^https?:\/\//, ""),
-      itemClass: app.id === lastID ? "active-manager" : ""
+      short: href.replace(/^https?:\/\//, "")
     };
   }
 
-  function resourceView(row, snapshot, selected) {
+  function resourceView(row, snapshot) {
     const sample = row.sample || {};
     const cores = snapshot.hardware.cores || snapshot.metrics.cores?.length;
     return {
       ...row,
       stateText: row.state ? row.state[0].toUpperCase() + row.state.slice(1) : "Unknown",
       stateClass: row.state === "running" ? "online" : "",
-      rowClass: row.id === selected ? "selected" : "",
+      cpuPercentOfHost: cores && Number.isFinite(sample.cpuPercent) ? Math.min(100, sample.cpuPercent / cores) : null,
+      memoryPercent: percent(sample.memoryUsageBytes, sample.memoryLimitBytes || snapshot.metrics.memoryTotal),
       cpuText: formatCPU(sample.cpuPercent),
       memoryText: formatBytes(sample.memoryUsageBytes),
       cpuBar: width(cores ? sample.cpuPercent / cores : NaN),
@@ -197,8 +191,7 @@ document.addEventListener("alpine:init", () => {
       tx: formatRate(sample.networkTxBytesPerSecond),
       read: formatRate(sample.blockReadBytesPerSecond),
       write: formatRate(sample.blockWriteBytesPerSecond),
-      pids: Number.isFinite(sample.pids) ? String(sample.pids) : "—",
-      detailsLabel: "View metrics for " + row.name
+      pids: Number.isFinite(sample.pids) ? String(sample.pids) : "—"
     };
   }
 
@@ -211,21 +204,94 @@ document.addEventListener("alpine:init", () => {
     return -1;
   };
 
-  function chart(history, key) {
-    const records = history?.points || [];
-    const valid = records.filter(p => Number.isFinite(p[key]) && Number.isFinite(Date.parse(p.timestamp)));
-    if (!valid.length) return { points: "", max: 0, average: null, latest: null };
-    const values = valid.map(p => p[key]);
-    const max = Math.max(key === "cpuPercent" ? 1 : 1048576, Math.ceil(Math.max(...values) * 1.12));
-    const start = Date.parse(history.from) || Date.parse(valid[0].timestamp);
-    const end = Date.parse(history.to) || Date.parse(valid[valid.length - 1].timestamp);
-    const range = Math.max(1, end - start);
-    const points = valid.map(p => {
-      const x = Math.min(320, Math.max(0, (Date.parse(p.timestamp) - start) / range * 320));
-      const y = 111 - p[key] / max * 97;
-      return x.toFixed(2) + "," + y.toFixed(2);
-    }).join(" ");
-    return { points, max, average: values.reduce((a, b) => a + b, 0) / values.length, latest: values[values.length - 1] };
+  function chartStats(history, key) {
+    const values = (history?.points || []).map(point => point[key]).filter(Number.isFinite);
+    return {
+      latest: values.at(-1),
+      average: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null
+    };
+  }
+
+  // Basecoat configures Chart.js colors, grid lines and interactive tooltips.
+  // A linear time axis preserves gaps and mixed sample intervals.
+  let chartLibraries;
+  function loadChartLibraries() {
+    if (!chartLibraries) {
+      const load = src => new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = src;
+        script.onload = resolve;
+        script.onerror = () => {
+          script.remove();
+          reject(Error("Chart library unavailable"));
+        };
+        document.head.append(script);
+      });
+      chartLibraries = (async () => {
+        if (!window.Chart) await load("/vendor/chart.umd.min.js");
+        window.Chart.defaults.font.family = "Fixel, system-ui, sans-serif";
+        if (!window.basecoat.chart) await load("/vendor/basecoat-chart.min.js");
+      })().catch(error => {
+        chartLibraries = null;
+        throw error;
+      });
+    }
+    return chartLibraries;
+  }
+
+  const historyCanvases = new Set();
+  function clearHistoryCharts() {
+    for (const canvas of historyCanvases) canvas._destroy?.();
+    historyCanvases.clear();
+  }
+
+  function renderHistoryCharts(history, range) {
+    clearHistoryCharts();
+    if (!history?.points?.length) return;
+    const labelTime = value => new Date(value).toLocaleString([], range === "7d" ? {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+    } : { hour: "2-digit", minute: "2-digit" });
+    for (const [kind, key, label, color, format] of [
+      ["cpu", "cpuPercent", "CPU", "--chart-1", formatCPU],
+      ["ram", "memoryUsedBytes", "RAM", "--chart-2", formatBytes]
+    ]) {
+      const canvas = document.querySelector('[data-history-chart="' + kind + '"]');
+      if (!canvas) continue;
+      const points = history.points
+        .filter(point => Number.isFinite(point[key]) && Number.isFinite(Date.parse(point.timestamp)))
+        .map(point => ({ x: Date.parse(point.timestamp), y: point[key] }));
+      const stroke = getComputedStyle(canvas).getPropertyValue(color).trim();
+      window.basecoat.chart(canvas, {
+        type: "line",
+        chartData: {
+          datasets: [{
+            label, data: points, borderColor: stroke, borderWidth: 1.8,
+            backgroundColor: stroke + "18", pointRadius: 0, pointHoverRadius: 4,
+            fill: true, tension: 0.22
+          }]
+        },
+        options: {
+          animation: false,
+          interaction: { mode: "nearest", intersect: false },
+          scales: {
+            x: {
+              type: "linear", min: Date.parse(history.from), max: Date.parse(history.to),
+              ticks: { color: "var(--muted-foreground)", maxTicksLimit: 4, callback: labelTime }
+            },
+            y: {
+              beginAtZero: true, ticks: { color: "var(--muted-foreground)", maxTicksLimit: 4, callback: format }
+            }
+          },
+          plugins: {
+            tooltip: { callbacks: {
+              title: items => items.length ? labelTime(items[0].parsed.x) : "",
+              label: item => label + ": " + format(item.parsed.y)
+            } }
+          }
+        }
+      });
+      historyCanvases.add(canvas);
+    }
   }
 
   Alpine.data("dashboard", () => ({
@@ -264,12 +330,16 @@ document.addEventListener("alpine:init", () => {
       this.clockTimer = setInterval(() => this.tick(), 30000);
       this.$watch("mode", value => storage.set("lavender-mode", value));
       this.$watch("historyRange", () => { if (this.selectedID) this.loadHistory(); });
+      this.$watch("resourceQuery", () => {
+        if (this.selectedID && !this.resourceRows.some(row => row.id === this.selectedID)) this.closeResource();
+      });
       this.historyTimer = setInterval(() => { if (this.selectedID && this.page === "resources") this.loadHistory(); }, 30000);
       fetch("/api/snapshot", { cache: "no-store" }).then(r => r.json()).then(data => { this.snapshot = data; }).catch(() => {});
       this.eventSource = new EventSource("/api/events");
       this.eventSource.onmessage = event => {
         try {
           this.snapshot = JSON.parse(event.data);
+          if (this.selectedID && !this.resourceRows.some(row => row.id === this.selectedID)) this.closeResource();
           this.connected = true;
         } catch {}
       };
@@ -280,6 +350,20 @@ document.addEventListener("alpine:init", () => {
       clearInterval(this.clockTimer);
       clearInterval(this.historyTimer);
       this.endAppPress();
+      clearHistoryCharts();
+    },
+    initializeSelect(element, value) {
+      const apply = () => { if (element.value !== value) element.value = value; };
+      if (element.dataset.selectInitialized) apply();
+      else {
+        element.querySelector('input[type="hidden"]').value = value;
+        element.addEventListener("basecoat:initialized", apply, { once: true });
+      }
+    },
+    updateSelect(model, event) {
+      if (["mode", "sortBy", "historyRange"].includes(model) && typeof event.detail?.value === "string") {
+        this[model] = event.detail.value;
+      }
     },
     tick() {
       const now = new Date();
@@ -291,12 +375,15 @@ document.addEventListener("alpine:init", () => {
     },
     applyTheme() {
       document.documentElement.dataset.theme = this.theme;
-      document.documentElement.classList.toggle("dark", this.theme === "dark");
+      window.basecoat.theme.set(this.theme);
     },
     toggleTheme() {
       this.theme = this.theme === "dark" ? "light" : "dark";
       this.applyTheme();
       storage.set("lavender-theme", this.theme);
+      if (this.selectedID && this.history && window.basecoat.chart) {
+        this.$nextTick(() => renderHistoryCharts(this.history, this.historyRange));
+      }
     },
     fallbackIcon(event) {
       if (!event.target.src.endsWith("/fallback.svg")) event.target.src = "/fallback.svg";
@@ -307,12 +394,10 @@ document.addEventListener("alpine:init", () => {
       storage.set("lavender-manager", id);
     },
     rememberPrimaryManager() { this.rememberManager(this.primaryManager?.id); },
-    chooseManager(id, event) {
-      this.rememberManager(id);
-      event?.target?.closest("details")?.removeAttribute("open");
-    },
+    chooseManager(id) { this.rememberManager(id); },
     navigate(page) {
       if (!pages.includes(page) || this.page === page) return;
+      if (this.page === "resources") this.closeResource();
       this.page = page;
       if (window.location.hash !== "#" + page) window.location.hash = page;
       window.scrollTo(0, 0);
@@ -329,7 +414,7 @@ document.addEventListener("alpine:init", () => {
       this.swipeStart = null;
       if (!matchMedia("(max-width: 800px)").matches || event.touches.length !== 1) return;
       const dock = event.currentTarget.classList.contains("mobile-dock");
-      if (!dock && event.target.closest("a, button, input, select, summary, .table-wrap, .history-chart, dialog")) return;
+      if (!dock && event.target.closest("a, button, input, select, summary, .accordion, .chart, dialog")) return;
       const touch = event.touches[0];
       this.swipeStart = { x: touch.clientX, y: touch.clientY };
     },
@@ -424,13 +509,33 @@ document.addEventListener("alpine:init", () => {
     get systemPowerText() { return unit(this.snapshot.power?.systemW, "W"); },
     openResource(id) {
       this.navigate("resources");
+      this.resourceQuery = "";
+      this.selectResource(id);
+      this.$nextTick(() => {
+        const row = document.querySelector('[data-resource-id="' + CSS.escape(id) + '"]');
+        row?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    },
+    resourceToggled(id, event) {
+      if (event.currentTarget.open) this.selectResource(id);
+      else if (this.selectedID === id) this.closeResource();
+    },
+    selectResource(id) {
+      if (this.selectedID === id) return;
+      clearHistoryCharts();
       this.selectedID = id;
       this.history = null;
       this.historyError = "";
       this.loadHistory();
-      this.$nextTick(() => document.querySelector(".history-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
     },
-    closeResource() { this.selectedID = ""; this.history = null; this.historyError = ""; this.historyRequest++; },
+    closeResource() {
+      clearHistoryCharts();
+      this.selectedID = "";
+      this.history = null;
+      this.historyError = "";
+      this.historyLoading = false;
+      this.historyRequest++;
+    },
     async loadHistory() {
       const id = this.selectedID;
       const sequence = ++this.historyRequest;
@@ -442,6 +547,14 @@ document.addEventListener("alpine:init", () => {
         if (sequence !== this.historyRequest) return;
         this.history = data;
         this.historyError = data.enabled ? "" : "Persistent history is unavailable.";
+        if (data.points?.length) {
+          await loadChartLibraries();
+          this.$nextTick(() => {
+            if (sequence === this.historyRequest) renderHistoryCharts(data, this.historyRange);
+          });
+        } else {
+          clearHistoryCharts();
+        }
       } catch (err) {
         if (sequence === this.historyRequest) this.historyError = err.message;
       } finally {
@@ -451,9 +564,7 @@ document.addEventListener("alpine:init", () => {
     get onOverview() { return this.page === "overview"; },
     get onResources() { return this.page === "resources"; },
     get onPower() { return this.page === "power"; },
-    get powerTabClass() { return this.onPower ? "active" : ""; },
     get onSensors() { return this.page === "sensors"; },
-    get sensorsTabClass() { return this.onSensors ? "active" : ""; },
     get sensorChips() {
       const query = this.sensorQuery.trim().toLowerCase();
       return (this.snapshot.sensors || []).map(chip => sensorChip(chip,query)).filter(Boolean);
@@ -508,8 +619,6 @@ document.addEventListener("alpine:init", () => {
         usageBar: width(g.usage)
       }));
     },
-    get overviewTabClass() { return this.onOverview ? "active" : ""; },
-    get resourcesTabClass() { return this.onResources ? "active" : ""; },
     get deviceName() { return this.snapshot.hardware.model || this.snapshot.name; },
     get architectureText() {
       const h = this.snapshot.hardware;
@@ -519,10 +628,6 @@ document.addEventListener("alpine:init", () => {
     get kernelText() { return this.snapshot.hardware.kernel || "—"; },
     get hardwareHeading() { return [this.snapshot.hardware.cpuModel, this.snapshot.hardware.architecture].filter(Boolean).join(" · ") || "Host hardware"; },
     get temperatureText() { return Number.isFinite(this.snapshot.metrics.cpuTemperature) ? this.snapshot.metrics.cpuTemperature.toFixed(1) + " °C" : "Unavailable"; },
-    get cpuSubtext() {
-      return Number.isFinite(this.snapshot.metrics.cpuTemperature) ? this.temperatureText + " · " + (this.snapshot.hardware.cores || this.snapshot.metrics.cores?.length || 0) + " cores" : "Processor usage";
-    },
-    get uptimeSubtext() { return this.snapshot.hardware.os || "Since last boot"; },
     get batteryRows() {
       return (this.snapshot.metrics.batteries || []).map(b => ({
         ...b, label: (Number.isFinite(b.capacity) ? b.capacity.toFixed(0) + "% · " : "") + (b.status || "Unknown")
@@ -541,13 +646,14 @@ document.addEventListener("alpine:init", () => {
       const q = this.resourceQuery.toLowerCase().trim();
       return this.snapshot.resources.filter(r => [r.name, r.image, r.project].join(" ").toLowerCase().includes(q))
         .sort((a, b) => this.sortBy === "name" ? a.name.localeCompare(b.name) : measurement(b, this.sortBy) - measurement(a, this.sortBy) || a.name.localeCompare(b.name))
-        .map(r => resourceView(r, this.snapshot, this.selectedID));
+        .map(r => resourceView(r, this.snapshot));
     },
     get noResourceRows() { return this.resourceRows.length === 0; },
     get measuredRows() { return this.snapshot.resources.filter(r => r.sample); },
     get containerMemory() { return this.measuredRows.reduce((sum, r) => sum + (r.sample.memoryUsageBytes || 0), 0); },
     get containerMemoryText() { return this.measuredRows.length ? formatBytes(this.containerMemory) : "—"; },
-    get containerMemoryBar() { return width(percent(this.containerMemory, this.snapshot.metrics.memoryTotal)); },
+    get containerMemoryPercent() { return percent(this.containerMemory, this.snapshot.metrics.memoryTotal); },
+    get containerMemoryBar() { return width(this.containerMemoryPercent); },
     get containerMemoryCaption() { return this.measuredRows.length + " sampled containers"; },
     get topCPU() { return this.measuredRows.filter(r => Number.isFinite(r.sample.cpuPercent)).sort((a,b) => b.sample.cpuPercent - a.sample.cpuPercent)[0]; },
     get topRAM() { return this.measuredRows.filter(r => Number.isFinite(r.sample.memoryUsageBytes)).sort((a,b) => b.sample.memoryUsageBytes - a.sample.memoryUsageBytes)[0]; },
@@ -557,26 +663,18 @@ document.addEventListener("alpine:init", () => {
     get topRAMValue() { return formatBytes(this.topRAM?.sample.memoryUsageBytes); },
     get sampleStatus() { return this.measuredRows.some(r => r.sample.source === "live") ? "Live samples" : this.measuredRows.length ? "Recorded samples" : "Waiting for metrics"; },
     get sampleClass() { return this.measuredRows.some(r => r.sample.source === "live") ? "online" : "offline"; },
-    get hasSelection() { return !!this.selectedID; },
-    get selectedName() { return this.snapshot.resources.find(r => r.id === this.selectedID)?.name || "Container history"; },
     get hasHistory() { return (this.history?.points || []).length > 0; },
     get historyCaption() {
       if (this.historyLoading && !this.hasHistory) return "Loading recorded metrics…";
       if (!this.hasHistory) return "No recorded metrics in this time range.";
       return this.history.points.length + " recorded samples · " + (this.history.bucketSeconds || this.history.sampleIntervalSeconds || 0) + "s intervals";
     },
-    get cpuChart() { return chart(this.history, "cpuPercent"); },
-    get ramChart() { return chart(this.history, "memoryUsedBytes"); },
-    get cpuChartPoints() { return this.cpuChart.points; },
-    get ramChartPoints() { return this.ramChart.points; },
-    get cpuChartMax() { return formatCPU(this.cpuChart.max); },
-    get ramChartMax() { return formatBytes(this.ramChart.max); },
+    get cpuChart() { return chartStats(this.history, "cpuPercent"); },
+    get ramChart() { return chartStats(this.history, "memoryUsedBytes"); },
     get historyCPUValue() { return formatCPU(this.cpuChart.latest); },
     get historyCPUAverage() { return "Avg " + formatCPU(this.cpuChart.average); },
     get historyRAMValue() { return formatBytes(this.ramChart.latest); },
     get historyRAMAverage() { return "Avg " + formatBytes(this.ramChart.average); },
-    get historyStart() { return this.history?.from ? new Date(this.history.from).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : ""; },
-    get historyEnd() { return this.history?.to ? new Date(this.history.to).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : ""; },
     get visibleApps() {
       const term = this.query.trim().toLowerCase();
       return this.snapshot.apps.filter(app => [app.name, app.project, app.image].join(" ").toLowerCase().includes(term))
@@ -584,7 +682,7 @@ document.addEventListener("alpine:init", () => {
     },
     get managers() {
       const rows = (this.snapshot.managers || [])
-        .map(app => managerView(app, this.snapshot, this.mode, this.lastManager))
+        .map(app => managerView(app, this.snapshot, this.mode))
         .filter(Boolean);
       return rows.sort((a, b) => (a.id === this.lastManager ? -1 : b.id === this.lastManager ? 1 : a.name.localeCompare(b.name)));
     },
@@ -605,10 +703,12 @@ document.addEventListener("alpine:init", () => {
     get cpuBar() { return "width:" + (this.snapshot.metrics.cpu || 0) + "%"; },
     get memoryText() { return formatBytes(this.snapshot.metrics.memoryUsed); },
     get memoryTotal() { return "of " + formatBytes(this.snapshot.metrics.memoryTotal); },
-    get memoryBar() { return "width:" + percent(this.snapshot.metrics.memoryUsed, this.snapshot.metrics.memoryTotal) + "%"; },
+    get memoryPercent() { return percent(this.snapshot.metrics.memoryUsed, this.snapshot.metrics.memoryTotal); },
+    get memoryBar() { return width(this.memoryPercent); },
     get storageText() { return formatBytes(this.snapshot.metrics.diskUsed); },
     get storageTotal() { return "of " + formatBytes(this.snapshot.metrics.diskTotal); },
-    get storageBar() { return "width:" + percent(this.snapshot.metrics.diskUsed, this.snapshot.metrics.diskTotal) + "%"; },
+    get storagePercent() { return percent(this.snapshot.metrics.diskUsed, this.snapshot.metrics.diskTotal); },
+    get storageBar() { return width(this.storagePercent); },
     get uptimeText() {
       const seconds = this.snapshot.metrics.uptime;
       if (!Number.isFinite(seconds)) return "—";

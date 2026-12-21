@@ -138,9 +138,22 @@ See all versions on the [releases page](https://github.com/vapenyk/lavender-dash
 
 Go serves an embedded HTML, Basecoat CSS and Alpine.js frontend. The production Docker image runs a single static Go binary.
 
-The dashboard has a compact application launcher, detailed Resources, Power and Sensors pages, and a responsive bottom navigation dock on mobile. Tap an app to open it. The details button, right-click or touch-and-hold open its resource metrics and available LAN, Tailscale and public links. Swipe horizontally on the mobile dock to switch pages. The light and dark themes and connection preferences are stored in the browser.
+The dashboard has a compact application launcher, expandable host metrics, detailed Resources, Power and Sensors pages, and a responsive bottom navigation dock on mobile. Container history expands within the container list. Tap an app to open it. The details button, right-click or touch-and-hold open its resource metrics and available LAN, Tailscale and public links. Swipe horizontally on the mobile dock to switch pages. The light and dark themes and connection preferences are stored in the browser.
 
-The precompiled [Basecoat CSS](https://basecoatui.com/) 1.4.9 stylesheet, Alpine.js and [Fixel Text](https://github.com/MacPaw/Fixel) font files are included in `frontend/vendor/`, together with their licenses. The interface uses local assets and requires no frontend build or runtime CDN dependency.
+The precompiled [Basecoat CSS](https://basecoatui.com/) 1.4.9 stylesheet and its interactive components, Alpine.js, [Fixel Text](https://github.com/MacPaw/Fixel), and Chart.js are included in `frontend/vendor/`, together with their licenses. Chart libraries load only when opening container history. The interface uses local assets and requires no frontend build or runtime CDN dependency.
+
+Basecoat owns the component appearances and interactions. `style.css` defines the font, theme tokens and application layout. The small Tailwind utility stylesheet is also checked in, so only contributors who change utility classes in `index.html` need to regenerate it. The standalone Basecoat bundle does not include general Tailwind utilities.
+
+To regenerate the utility stylesheet, use the pinned Tailwind CLI in a temporary directory:
+
+```sh
+tmp="$(mktemp -d)"
+npm install --prefix "$tmp" --no-audit --no-fund tailwindcss@4.3.5 @tailwindcss/cli@4.3.5
+cp frontend/index.html frontend/utilities.input.css "$tmp/"
+"$tmp/node_modules/.bin/tailwindcss" -i "$tmp/utilities.input.css" -o frontend/vendor/utilities.css --minify
+```
+
+Docker builds and GitHub Actions use the checked-in stylesheet directly.
 
 ### Project layout
 
