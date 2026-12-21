@@ -229,12 +229,5 @@ func readMetrics(previous map[string]cpuTimes) metrics {
 			}
 		}
 	}
-	batteries, _ := filepath.Glob(sys + "/class/power_supply/*")
-	for _, device := range batteries {
-		if !strings.EqualFold(readText(device+"/type"), "Battery") {
-			continue
-		}
-		m.Batteries = append(m.Batteries, batteryInfo{Name: filepath.Base(device), Capacity: readNumber(device + "/capacity"), Status: readText(device + "/status")})
-	}
 	return m
 }

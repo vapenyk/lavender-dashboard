@@ -7,10 +7,13 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go ./
 COPY web ./web
+COPY internal ./internal
+RUN apk add --no-cache hwdata-pci
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /dashboard .
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /dashboard /dashboard
+COPY --from=build /usr/share/hwdata/pci.ids /usr/share/hwdata/pci.ids
 USER 65534:65534
 EXPOSE 8090
 ENTRYPOINT ["/dashboard"]

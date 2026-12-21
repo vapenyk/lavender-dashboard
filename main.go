@@ -14,6 +14,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/vapenyk/lavender-dashboard/internal/gpu"
+	"github.com/vapenyk/lavender-dashboard/internal/power"
 )
 
 //go:embed web/*
@@ -38,18 +41,20 @@ type metrics struct {
 }
 
 type snapshot struct {
-	Name             string        `json:"name"`
-	LANHost          string        `json:"lanHost"`
-	TailscaleHost    string        `json:"tailscaleHost"`
-	Apps             []app         `json:"apps"`
-	Metrics          metrics       `json:"metrics"`
-	Hardware         hardware      `json:"hardware"`
-	Resources        []resourceRow `json:"resources"`
-	AgentID          string        `json:"-"`
-	Arcane           string        `json:"arcane"`
-	Cloudflare       string        `json:"cloudflare"`
-	CloudflareSource string        `json:"cloudflareSource"`
-	UpdatedAt        time.Time     `json:"updatedAt"`
+	Name             string         `json:"name"`
+	LANHost          string         `json:"lanHost"`
+	TailscaleHost    string         `json:"tailscaleHost"`
+	Apps             []app          `json:"apps"`
+	Power            power.Snapshot `json:"power"`
+	GPUs             []gpu.Device   `json:"gpus"`
+	Metrics          metrics        `json:"metrics"`
+	Hardware         hardware       `json:"hardware"`
+	Resources        []resourceRow  `json:"resources"`
+	AgentID          string         `json:"-"`
+	Arcane           string         `json:"arcane"`
+	Cloudflare       string         `json:"cloudflare"`
+	CloudflareSource string         `json:"cloudflareSource"`
+	UpdatedAt        time.Time      `json:"updatedAt"`
 }
 
 type state struct {
@@ -72,12 +77,20 @@ func (s *state) set(v snapshot) {
 func refresh(s *state, c apiClient) {
 	previousCPU := make(map[string]cpuTimes)
 	collector := &resourceCollector{}
+	powerCollector := power.New(os.Getenv("NUT_ADDRESS"), os.Getenv("NUT_UPS"))
 	var routes []route
 	var nextCloudflare time.Time
 	var lastContainers []container
 	for {
 		v := s.get()
 		v.Metrics = readMetrics(previousCPU)
+		v.Power = powerCollector.Collect(context.Background(), hostSys())
+		v.GPUs = gpu.Read(hostSys())
+		for _, reading := range v.Power.Readings {
+			if reading.Kind == "battery" {
+				v.Metrics.Batteries = append(v.Metrics.Batteries, batteryInfo{Name: reading.Name, Capacity: reading.Capacity, Status: reading.Status})
+			}
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		agent, containers, err := c.containers(ctx)
 		cancel()

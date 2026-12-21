@@ -27,6 +27,7 @@
     <nav class="page-tabs" aria-label="Dashboard sections">
       <button type="button" :class="overviewTabClass" :aria-pressed="onOverview" @click="showOverview">Overview</button>
       <button type="button" :class="resourcesTabClass" :aria-pressed="onResources" @click="showResources">Resources</button>
+      <button type="button" :class="powerTabClass" :aria-pressed="onPower" @click="showPower">Power</button>
     </nav>
     <section class="overview" x-show="onOverview" aria-label="Server overview">
       <div class="overview-heading"><div><h2>Overview</h2><p x-text="summary"></p></div><div class="time" x-text="clock"></div></div>
@@ -43,6 +44,7 @@
           <div><span>Operating system</span><strong x-text="osText"></strong></div>
           <div><span>Kernel</span><strong x-text="kernelText"></strong></div>
           <div><span>CPU temperature</span><strong x-text="temperatureText"></strong></div>
+          <div x-show="hasGPU"><span>GPU</span><strong x-text="gpuNames"></strong></div>
           <template x-for="battery in batteryRows" :key="battery.name"><div><span>Battery</span><strong x-text="battery.label"></strong></div></template>
         </div>
       </div>
@@ -123,6 +125,47 @@
         <article class="system-card"><h4>Memory &amp; storage</h4><p>Host filesystem and swap</p><div class="system-fact"><span>RAM available</span><strong x-text="memoryAvailableText"></strong></div><div class="system-fact"><span>Swap</span><strong x-text="swapText"></strong></div><div class="system-fact"><span>Disk available</span><strong x-text="diskAvailableText"></strong></div><div class="system-fact"><span>CPU load (1 / 5 / 15 min)</span><strong x-text="loadText"></strong></div></article>
         <article class="system-card" x-show="hasSensors"><h4>Thermal sensors</h4><p>Kernel-reported temperatures</p><div class="sensor-list"><template x-for="sensor in sensorRows" :key="sensor.key"><div class="system-fact"><span x-text="sensor.name"></span><strong x-text="sensor.label"></strong></div></template></div></article>
       </div>
+      <div x-show="hasGPU">
+        <div class="resource-heading"><div><h3>Graphics</h3><p>GPU devices and available driver measurements</p></div></div>
+        <div class="telemetry-grid">
+          <template x-for="gpu in gpuRows" :key="gpu.id">
+            <article class="system-card">
+              <h4 x-text="gpu.name"></h4><p x-text="gpu.description"></p>
+              <div class="system-fact"><span>Utilization</span><strong x-text="gpu.usageText"></strong></div>
+              <div class="meter"><div :style="gpu.usageBar"></div></div>
+              <div class="system-fact"><span>Frequency</span><strong x-text="gpu.frequencyText"></strong></div>
+              <div class="system-fact"><span>Maximum frequency</span><strong x-text="gpu.maxFrequencyText"></strong></div>
+              <div class="system-fact"><span>Temperature</span><strong x-text="gpu.temperatureText"></strong></div>
+              <div class="system-fact"><span>VRAM</span><strong x-text="gpu.memoryText"></strong></div>
+              <div class="system-fact"><span>GPU power</span><strong x-text="gpu.powerText"></strong></div>
+            </article>
+          </template>
+        </div>
+      </div>
+    </section>
+    <section x-show="onPower" aria-label="Power">
+      <div class="overview-heading"><div><h2>Power</h2><p>Live electrical measurements from host hardware and UPS devices</p></div></div>
+      <div class="telemetry-grid">
+        <template x-for="metric in powerSummary" :key="metric.label">
+          <article class="metric power-metric"><span x-text="metric.label"></span><strong x-text="metric.value"></strong><small x-text="metric.detail"></small></article>
+        </template>
+      </div>
+      <div class="resource-heading"><div><h3>Power sources and sensors</h3><p>Battery power is positive when charging and negative when discharging. CPU and UPS readings cover their own measurement domains.</p></div></div>
+      <div class="notice" x-show="nutUnavailable">Unable to read the configured UPS server. Check its address and UPS name.</div>
+      <div class="telemetry-grid">
+        <template x-for="reading in powerRows" :key="reading.id">
+          <article class="system-card">
+            <h4 x-text="reading.name"></h4><p x-text="reading.kindText"></p>
+            <div class="system-fact"><span>Power</span><strong x-text="reading.powerText"></strong></div>
+            <div class="system-fact"><span>Voltage</span><strong x-text="reading.voltageText"></strong></div>
+            <div class="system-fact"><span>Current</span><strong x-text="reading.currentText"></strong></div>
+            <div class="system-fact"><span>Charge level</span><strong x-text="reading.capacityText"></strong></div>
+            <div class="system-fact"><span>Status</span><strong x-text="reading.statusText"></strong></div>
+            <p class="source-caption" x-text="reading.source"></p>
+          </article>
+        </template>
+      </div>
+      <div class="empty" x-show="noPowerRows"><h3>No power sensors available</h3><p>Measurements appear when the kernel or a configured UPS exposes them.</p></div>
     </section>
     <footer><span><span class="dot" :class="arcaneDot"></span> Arcane <span x-text="snapshot.arcane"></span></span><span><span class="dot" :class="cloudflareDot"></span> Cloudflare <span x-text="cloudflareLabel"></span></span><span class="footer-mode" x-text="modeLabel"></span></footer>
   </main>

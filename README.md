@@ -93,7 +93,8 @@ For a custom metrics port, set `CLOUDFLARED_URL=http://cloudflared:20241`. If th
 - New Docker applications appear automatically, with their Arcane icons and published ports.
 - Links use the network through which you opened the dashboard. Use the access selector to choose LAN, Tailscale or public links.
 - The Resources tab displays CPU, RAM, network traffic, disk I/O, system information and container metric history.
-- Host hardware is detected from Linux. Available temperature, frequency and battery sensors appear automatically.
+- Host hardware is detected from Linux. Available temperature, frequency, battery and GPU metrics appear automatically.
+- The Power tab shows available input, battery, CPU package and rail measurements, with optional UPS monitoring. See [Power telemetry](internal/power/README.md) for supported interfaces and measurement scope.
 - Services without published web ports still appear with their status.
 
 For applications that need explicit link or display overrides, add optional labels to the service in its Compose file:
@@ -109,6 +110,10 @@ labels:
 Use `lavender.hidden: "true"` to hide a service from the home screen. Arcane's own icon labels are supported, with [selfh.st icons](https://selfh.st/icons/) as a fallback.
 
 The dashboard is intended for private LAN and tailnet access. Protect public access with an authentication layer. Keep API keys in the private `.env` file.
+
+## UPS monitoring (optional)
+
+Set `NUT_ADDRESS=host.docker.internal:3493` in `.env` to connect to a Network UPS Tools server. Set `NUT_UPS` to the device name if the server has several UPS devices. Apply changes with `docker compose up -d`.
 
 ## Updates
 

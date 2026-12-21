@@ -2,7 +2,7 @@ document.addEventListener("alpine:init", () => {
   const currentHost = window.location.hostname;
   const initial = {
     name: "Lavender", lanHost: "lavender.local", tailscaleHost: "",
-    apps: [], resources: [], hardware: {}, metrics: {}, arcane: "connecting", cloudflare: "not configured"
+    apps: [], resources: [], hardware: {}, metrics: {}, power: {}, gpus: [], arcane: "connecting", cloudflare: "not configured"
   };
 
   const storage = {
@@ -16,6 +16,7 @@ document.addEventListener("alpine:init", () => {
     return Math.round(bytes / 1048576) + " MiB";
   };
 
+  const unit = (value, suffix, precision = 2) => Number.isFinite(value) ? value.toFixed(precision) + " " + suffix : "—";
   const formatCPU = value => Number.isFinite(value) ? value.toFixed(1) + "%" : "—";
   const formatRate = value => {
     if (!Number.isFinite(value)) return "—";
@@ -192,6 +193,7 @@ document.addEventListener("alpine:init", () => {
     },
     showOverview() { this.page = "overview"; },
     showResources() { this.page = "resources"; },
+    showPower() { this.page = "power"; },
     openResource(id) {
       this.page = "resources";
       this.selectedID = id;
@@ -220,6 +222,46 @@ document.addEventListener("alpine:init", () => {
     },
     get onOverview() { return this.page === "overview"; },
     get onResources() { return this.page === "resources"; },
+    get onPower() { return this.page === "power"; },
+    get powerTabClass() { return this.onPower ? "active" : ""; },
+    get powerSummary() {
+      const p = this.snapshot.power || {};
+      return [
+        { label: "Input power", value: unit(p.inputW, "W"), detail: "External DC input" },
+        { label: "Battery charging", value: unit(p.chargeW, "W"), detail: "Power into batteries" },
+        { label: "Battery discharge", value: unit(p.dischargeW, "W"), detail: "Power from batteries" },
+        { label: "System power estimate", value: unit(p.systemW, "W"), detail: "Input minus net battery charging" },
+        { label: "CPU package power", value: unit(p.cpuW, "W"), detail: "Measured energy counter rate" }
+      ];
+    },
+    get powerRows() {
+      const kinds = { input: "Power input", battery: "Battery", cpu: "CPU package", domain: "Energy domain", sensor: "Hardware sensor", ups: "UPS" };
+      return (this.snapshot.power?.readings || []).map(r => ({
+        ...r,
+        kindText: kinds[r.kind] || r.kind,
+        voltageText: unit(r.voltageV, "V"),
+        currentText: unit(r.currentA, "A", 3),
+        powerText: unit(r.powerW, "W"),
+        capacityText: textPercent(r.capacity),
+        statusText: [r.online === true ? "Online" : r.online === false ? "Offline" : "", r.status].filter(Boolean).join(" · ") || "—"
+      }));
+    },
+    get noPowerRows() { return this.powerRows.length === 0; },
+    get nutUnavailable() { return this.snapshot.power?.nutStatus === "unavailable"; },
+    get gpuNames() { return (this.snapshot.gpus || []).map(g => g.name).join(", "); },
+    get hasGPU() { return !!this.gpuNames; },
+    get gpuRows() {
+      return (this.snapshot.gpus || []).map(g => ({
+        ...g, description: [g.driver, g.pci].filter(Boolean).join(" · "),
+        usageText: formatCPU(g.usage),
+        frequencyText: unit(g.currentMHz, "MHz", 0),
+        maxFrequencyText: unit(g.maximumMHz, "MHz", 0),
+        temperatureText: unit(g.temperature, "°C", 1),
+        memoryText: formatBytes(g.memoryUsed) + " / " + formatBytes(g.memoryTotal),
+        powerText: unit(g.powerW, "W"),
+        usageBar: width(g.usage)
+      }));
+    },
     get overviewTabClass() { return this.onOverview ? "active" : ""; },
     get resourcesTabClass() { return this.onResources ? "active" : ""; },
     get deviceName() { return this.snapshot.hardware.model || this.snapshot.name; },
