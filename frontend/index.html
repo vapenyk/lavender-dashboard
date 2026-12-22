@@ -182,14 +182,16 @@
         <div class="grid grid-cols-2 min-[360px]:grid-cols-3 sm:grid-cols-[repeat(auto-fill,minmax(8rem,10rem))] gap-2 sm:gap-3">
           <template x-for="item in visibleApps" :key="item.id">
             <div class="relative group min-w-0">
-              <button class="card app-launch w-full h-full items-center justify-start gap-2 px-2 cursor-pointer transition-colors group-hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" data-size="sm" type="button"
+              <button class="card app-launch w-full h-full items-center justify-start gap-1 px-2 cursor-pointer transition-colors group-hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2" data-size="sm" type="button"
                 :title="item.name + ' · ' + item.stateText + ' · ' + item.accessText"
                 @click="activateApp(item.id)" @contextmenu.prevent="appContext(item.id)" @pointerdown="beginAppPress(item.id, $event)" @pointermove="moveAppPress" @pointerup="finishAppPress" @pointercancel="cancelAppPress" @pointerleave="cancelAppPress">
                 <span class="avatar size-12 sm:size-14 rounded-xl"><img :src="item.icon" @error="fallbackIcon" alt="" loading="lazy" draggable="false" class="object-contain p-1">
                   <span class="avatar-badge status-dot" :class="item.stateClass" :title="item.stateText"></span>
                 </span>
-                <span class="font-medium whitespace-normal break-words text-center w-full" x-text="item.name"></span>
-                <span class="text-xs text-muted-foreground text-center" x-show="!item.hasLink" x-text="item.state !== 'running' ? item.stateText : item.hasEndpoint ? 'No link' : 'Internal service'"></span>
+                <span class="flex h-9 w-full items-center justify-center">
+                  <span class="font-medium leading-tight whitespace-normal break-words text-center line-clamp-2" x-text="item.name"></span>
+                </span>
+                <span class="h-4 w-full leading-4 text-xs text-muted-foreground text-center line-clamp-1" :class="item.hasLink ? 'invisible' : ''" :aria-hidden="item.hasLink" x-text="item.hasLink ? '' : item.state !== 'running' ? item.stateText : item.hasEndpoint ? 'No link' : 'Internal service'"></span>
               </button>
               <button class="btn app-details-action absolute top-1 right-1" data-variant="ghost" data-size="icon-sm" type="button" :aria-label="item.name + ' details'" @click="showAppDetails(item.id)"><svg class="size-4 shrink-0" aria-hidden="true"><use href="/assets/navigation.svg#more"></use></svg></button>
             </div>
