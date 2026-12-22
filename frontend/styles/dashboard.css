@@ -103,8 +103,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
   .controls > .input-group { flex: 1 1 0; min-width: 0; }
   .controls > .select { flex: 0 1 40%; min-width: 0; }
   .controls > .select > button { width: 100%; min-width: 0; }
-  .controls > .btn, .controls > .select > button { min-height: 2.75rem; }
-  .app-toolbar > .input-group input { min-height: 2.75rem; }
   .overview-metric { padding: .85rem; }
   .metric-chevron { top: .85rem; right: .65rem; width: .75rem; }
   .overview-metric > span > span:first-child svg { display: none; }
