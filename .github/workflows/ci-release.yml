@@ -34,7 +34,7 @@ jobs:
           cache-dependency-path: go.sum
       - run: go test ./...
       - run: go vet ./...
-      - run: for script in frontend/js/*.js; do node --check "$script" || exit; done
+      - run: for script in frontend/js/*.js frontend/js/dashboard/*.js; do node --check "$script" || exit; done
 
   image:
     needs: test

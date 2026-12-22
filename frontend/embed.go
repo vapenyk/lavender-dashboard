@@ -3,5 +3,5 @@ package frontend
 
 import "embed"
 
-//go:embed *.html *.svg assets/* styles/* js/* vendor/*
+//go:embed *.html *.svg assets/* styles/* js/* partials/* vendor/*
 var Assets embed.FS

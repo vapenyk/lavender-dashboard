@@ -28,26 +28,9 @@ body { font-family: ui-sans-serif, system-ui, sans-serif; }
 .page-content { flex: 1; min-height: 0; min-width: 0; }
 .sidebar-reopen, .mobile-header { display: none; }
 @media (min-width: 801px) {
-  body { overflow: hidden; }
-  .sidebar > nav {
-    inset: .5rem auto .5rem .5rem;
-    border: 1px solid var(--border);
-    border-radius: calc(var(--radius) + .45rem);
-    background: var(--background);
-  }
-  .sidebar[aria-hidden="true"] > nav { translate: calc(-100% - 1rem) 0; }
-  .sidebar + .dashboard-main {
-    height: calc(100dvh - 1rem);
-    margin: .5rem .5rem .5rem calc(var(--sidebar-width) + 1rem);
-    border: 1px solid var(--border);
-    border-radius: calc(var(--radius) + .45rem);
-    overflow: hidden;
-  }
-  .sidebar[aria-hidden="true"] + .dashboard-main { margin-left: .5rem; }
   .sidebar[aria-hidden="true"] + .dashboard-main .sidebar-reopen { display: block; }
-  .page-content { overflow-y: auto; scroll-padding-top: 1rem; }
 }
-svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+svg:has(> use) { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .status-dot { display: inline-block; width: .5rem; height: .5rem; flex: none; border-radius: 50%; background: var(--muted-foreground); }
 .online .status-dot, .status-dot.online { background: var(--status-online); }
 .offline .status-dot, .status-dot.offline { background: var(--status-warning); }
@@ -57,7 +40,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .app-launch { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; }
 .app-launch .status-dot { width: .75rem; height: .75rem; }
 
-.app-dialog > div > header { align-items: center; text-align: center; }
 [data-metric="cpu"] { --metric-color: var(--metric-cpu); }
 [data-metric="memory"] { --metric-color: var(--metric-memory); }
 [data-metric="storage"] { --metric-color: var(--metric-storage); }
@@ -80,10 +62,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .resource-history-row { background: var(--background); }
 .resource-history-row:hover { background: var(--background); }
 .history-panel { min-width: 0; }
-@container (max-width: 32rem) {
-  .resource-table .table :is(td, th) { padding-inline: .5rem; }
-  .resource-table .resource-name-cell .avatar { width: 1.5rem; height: 1.5rem; }
-}
 @media (max-width: 800px) {
   .mobile-header, .mobile-dock { display: flex; }
   .sidebar { display: none !important; }

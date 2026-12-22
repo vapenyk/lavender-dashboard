@@ -149,7 +149,7 @@ To regenerate the utility stylesheet, use the pinned Tailwind CLI in a temporary
 ```sh
 tmp="$(mktemp -d)"
 npm install --prefix "$tmp" --no-audit --no-fund tailwindcss@4.3.5 @tailwindcss/cli@4.3.5
-cp frontend/index.html frontend/utilities.input.css "$tmp/"
+cp -r frontend/index.html frontend/partials frontend/utilities.input.css "$tmp/"
 "$tmp/node_modules/.bin/tailwindcss" -i "$tmp/utilities.input.css" -o frontend/vendor/tailwind/utilities.css --minify
 ```
 

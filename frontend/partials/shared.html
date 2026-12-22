@@ -1,0 +1,8 @@
+{{define "sidebar-reopen"}}<div class="sidebar-reopen"><button class="btn" data-variant="ghost" data-size="icon" type="button" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="dashboard-sidebar" @click="toggleSidebar"><svg class="size-4" aria-hidden="true"><use href="/assets/navigation.svg#sidebar"></use></svg></button></div>{{end}}
+{{define "theme-button"}}<button class="btn shrink-0" data-variant="{{.}}" data-size="icon" type="button" @click="cycleTheme" :title="themeLabel" :aria-label="themeLabel"><svg class="size-4" aria-hidden="true"><use :href="'/assets/navigation.svg#theme-' + themeMode"></use></svg></button>{{end}}
+{{define "status-rows"}}<div role="group" aria-label="Server status">
+                <div data-group-label x-text="deviceName" class="whitespace-normal"></div>
+                <div role="none" class="flex items-center justify-between gap-2 px-2 py-1.5 text-xs"><span>Docker</span><span class="inline-flex items-center gap-1.5"><span class="status-dot" :class="dockerDot"></span><span x-text="snapshot.docker"></span></span></div>
+                <div role="none" class="flex items-center justify-between gap-2 px-2 py-1.5 text-xs"><span>Cloudflare</span><span class="inline-flex items-center gap-1.5"><span class="status-dot" :class="cloudflareDot"></span><span x-text="cloudflareLabel"></span></span></div>
+                <div role="none" class="flex items-center justify-between gap-2 px-2 py-1.5 text-xs"><span>Link mode</span><span x-text="accessLabel"></span></div>
+              </div>{{end}}

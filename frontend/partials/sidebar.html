@@ -1,0 +1,36 @@
+  <aside id="dashboard-sidebar" class="sidebar" data-side="left" data-breakpoint="801">
+    <nav aria-label="Dashboard sections">
+      <header>
+        <div class="flex items-center justify-between gap-1">
+          <a class="flex items-center gap-3 p-2 min-w-0" href="#overview" @click="showOverview">
+            <img src="/fallback.svg" alt="" width="36" height="36" class="rounded-lg shrink-0">
+            <span class="min-w-0"><strong class="block text-lg font-semibold truncate" x-text="snapshot.name"></strong><small class="block text-muted-foreground text-xs">Home server</small></span>
+          </a>
+          <button class="btn" data-variant="ghost" data-size="icon" type="button" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="dashboard-sidebar" @click="toggleSidebar"><svg class="size-4" aria-hidden="true"><use href="/assets/navigation.svg#sidebar"></use></svg></button>
+        </div>
+      </header>
+      <section class="scrollbar scrollbar-thin">
+        <div role="group" aria-label="Dashboard">
+          <ul><li><a href="#overview" :aria-current="onOverview ? 'page' : false" data-size="lg" @click="showOverview"><svg class="size-4 shrink-0" aria-hidden="true"><use href="/assets/navigation.svg#overview"></use></svg><span>Overview</span></a></li>
+<li><a href="#resources" :aria-current="onResources ? 'page' : false" data-size="lg" @click="showResources"><svg class="size-4 shrink-0" aria-hidden="true"><use href="/assets/navigation.svg#resources"></use></svg><span>Resources</span></a></li>
+<li><a href="#power" :aria-current="onPower ? 'page' : false" data-size="lg" @click="showPower"><svg class="size-4 shrink-0" aria-hidden="true"><use href="/assets/navigation.svg#power"></use></svg><span>Power</span></a></li>
+<li><a href="#sensors" :aria-current="onSensors ? 'page' : false" data-size="lg" @click="showSensors"><svg class="size-4 shrink-0" aria-hidden="true"><use href="/assets/navigation.svg#sensors"></use></svg><span>Sensors</span></a></li></ul>
+        </div>
+      </section>
+      <footer class="p-2 border-t">
+        <div class="flex items-center gap-1">
+        <div class="dropdown-menu flex-1 min-w-0" id="desktop-status">
+          <button class="btn w-full justify-start" data-variant="ghost" type="button" id="desktop-status-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="desktop-status-menu">
+            <span class="inline-flex items-center gap-2" :class="connectionClass"><span class="status-dot"></span><span x-text="connectionLabel"></span></span>
+          </button>
+          <div data-popover aria-hidden="true" data-side="top" data-align="start" class="w-64 max-w-[calc(100vw-2rem)]">
+            <div role="menu" id="desktop-status-menu" aria-labelledby="desktop-status-trigger">
+              {{template "status-rows"}}
+            </div>
+          </div>
+        </div>
+        {{template "theme-button" "ghost"}}
+        </div>
+      </footer>
+    </nav>
+  </aside>

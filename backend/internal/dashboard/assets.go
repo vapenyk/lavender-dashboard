@@ -11,6 +11,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"text/template"
 	"time"
 )
 
@@ -27,7 +28,11 @@ func staticAssets(assets fs.FS) (http.Handler, error) {
 		if err != nil || entry.IsDir() {
 			return err
 		}
-		body, err := fs.ReadFile(assets, name)
+		// Partials are only used to build index.html.
+		if strings.HasPrefix(name, "partials/") {
+			return nil
+		}
+		body, err := readAsset(assets, name)
 		if err != nil {
 			return err
 		}
@@ -78,6 +83,24 @@ func staticAssets(assets fs.FS) (http.Handler, error) {
 		w.Header().Set("ETag", tag)
 		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
 	}), nil
+}
+
+// readAsset returns a file as served. index.html is assembled from partials.
+func readAsset(assets fs.FS, name string) ([]byte, error) {
+	if name != "index.html" {
+		return fs.ReadFile(assets, name)
+	}
+	patterns := []string{name}
+	if found, _ := fs.Glob(assets, "partials/*.html"); len(found) > 0 {
+		patterns = append(patterns, "partials/*.html")
+	}
+	page, err := template.ParseFS(assets, patterns...)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	err = page.Execute(&out, nil)
+	return out.Bytes(), err
 }
 
 func acceptsGzip(header string) bool {

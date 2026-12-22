@@ -1,0 +1,151 @@
+      <template x-if="onResources"><section class="grid grid-cols-1 min-w-0 gap-6" aria-label="Resources">
+        <div class="flex flex-wrap justify-between items-center gap-3"><div><div class="flex items-center gap-2">{{template "sidebar-reopen"}}<h2 class="text-2xl font-semibold tracking-tight">Resources</h2></div><p class="text-sm text-muted-foreground mt-1">Container usage and host hardware</p></div><span class="inline-flex items-center gap-1.5 text-xs" :class="sampleClass"><span class="status-dot"></span><span x-text="sampleStatus"></span></span></div>
+        <div class="tabs w-full min-w-0" id="resource-tabs">
+          <nav role="tablist" aria-label="Resource views" aria-orientation="horizontal">
+            <button type="button" role="tab" id="containers-tab" aria-controls="containers-panel" aria-selected="true" tabindex="0">Containers</button>
+            <button type="button" role="tab" id="hardware-tab" aria-controls="hardware-panel" aria-selected="false" tabindex="-1">Hardware</button>
+          </nav>
+          <div role="tabpanel" id="containers-panel" aria-labelledby="containers-tab" tabindex="0" class="grid grid-cols-1 min-w-0 gap-4">
+          <div class="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
+            <span>Host CPU <strong class="text-foreground font-medium tabular-nums" x-text="cpuText"></strong></span>
+            <span>Container RAM <strong class="text-foreground font-medium tabular-nums" x-text="containerMemoryText"></strong></span>
+            <span>Top CPU <strong class="text-foreground font-medium break-words" x-text="topCPUName"></strong> <span x-text="topCPUValue"></span></span>
+            <span>Top RAM <strong class="text-foreground font-medium break-words" x-text="topRAMName"></strong> <span x-text="topRAMValue"></span></span>
+          </div>
+        <div class="grid grid-cols-1 min-w-0 gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-3"><div><h3 class="text-lg font-semibold">Containers <span class="badge" data-variant="secondary" x-text="resourceCount"></span></h3><p class="text-sm text-muted-foreground">CPU per logical core · Sort on demand</p></div>
+            <div class="controls flex flex-wrap min-w-0 gap-2"><div class="input-group w-full sm:w-56"><input type="search" x-model="resourceQuery" placeholder="Search" aria-label="Find a container"><span data-align="start" aria-hidden="true"><svg class="size-4 shrink-0" aria-hidden="true"><use href="/assets/navigation.svg#search"></use></svg></span></div><div class="select" id="resource-sort" x-init="initializeSelect($el, sortBy)" @change="updateSelect('sortBy', $event)">
+      <button type="button" id="resource-sort-trigger" aria-label="Sort resources" aria-haspopup="listbox" aria-expanded="false" aria-controls="resource-sort-options" class="w-full min-w-0 sm:w-40">
+        <span>CPU</span><svg class="size-4 shrink-0" aria-hidden="true"><use href="/assets/navigation.svg#chevron"></use></svg>
+      </button>
+      <div data-popover aria-hidden="true" data-align="end">
+        <div role="listbox" id="resource-sort-options" aria-orientation="vertical" aria-labelledby="resource-sort-trigger">
+            <div role="option" data-value="cpu">CPU</div>
+            <div role="option" data-value="memory">Memory</div>
+            <div role="option" data-value="network">Network</div>
+            <div role="option" data-value="disk">Disk</div>
+            <div role="option" data-value="name">Name</div>
+        </div>
+      </div>
+      <input type="hidden" value="cpu">
+    </div><button class="btn" data-variant="outline" data-size="icon" type="button" title="Reapply sorting" aria-label="Reapply container sorting" @click="sortResources"><svg class="size-4" aria-hidden="true"><use href="/assets/navigation.svg#refresh"></use></svg></button></div>
+          </div>
+          <div class="table-container resource-table rounded-lg border" x-init="observeResourceWidth($el)">
+            <table class="table" :data-wide="wideResources">
+              <thead x-show="!compactResources">
+                <tr>
+                  <th class="resource-name-cell">Container</th><th x-show="wideResources">Status</th><th class="resource-metric-cell">CPU</th><th class="resource-metric-cell">RAM</th>
+                  <th x-show="wideResources">Network ↓ / ↑</th><th x-show="wideResources">Disk R / W</th><th x-show="wideResources">PIDs</th><th><span class="sr-only">History</span></th>
+                </tr>
+              </thead>
+              <template x-for="row in resourceRows" :key="row.id">
+                <tbody :data-resource-id="row.id">
+                  <template x-if="!compactResources"><tr class="resource-summary cursor-pointer" :data-state="row.id === selectedID ? 'selected' : ''" @click="toggleResource(row.id)">
+                    <td class="resource-name-cell whitespace-normal">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="avatar size-8 rounded-lg shrink-0"><img :src="row.icon" @error="fallbackIcon" loading="lazy" alt=""></span>
+                        <div class="min-w-0">
+                          <strong class="block font-medium break-words whitespace-normal" :title="row.name" x-text="row.name"></strong>
+                          <span class="block text-xs text-muted-foreground truncate" :title="row.image" x-text="row.imageShort"></span>
+                          <span x-show="!wideResources" class="inline-flex items-center gap-1.5 text-xs mt-1" :class="row.stateClass"><span class="status-dot"></span><span x-text="row.stateText"></span><span class="text-muted-foreground" x-show="sampleStale(row)">· stale</span></span>
+                        </div>
+                      </div>
+                    </td>
+                    <td x-show="wideResources"><span class="inline-flex items-center gap-1.5 text-xs" :class="row.stateClass"><span class="status-dot"></span><span x-text="row.stateText"></span><span class="text-muted-foreground" x-show="sampleStale(row)">· stale</span></span></td>
+                    <td class="resource-metric-cell"><div class="grid gap-1 min-w-12"><strong class="font-medium tabular-nums" x-text="row.cpuText"></strong><div class="progress h-1.5 bg-foreground/10" data-metric="cpu" role="progressbar" aria-label="Container CPU" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="row.cpuProgress"><span class="rounded-full" :style="row.cpuBar"></span></div></div></td>
+                    <td class="resource-metric-cell"><div class="grid gap-1 min-w-14"><strong class="font-medium tabular-nums" x-text="row.memoryText"></strong><div class="progress h-1.5 bg-foreground/10" data-metric="memory" role="progressbar" aria-label="Container RAM" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="row.memoryPercent"><span class="rounded-full" :style="row.memoryBar"></span></div></div></td>
+                    <td x-show="wideResources" class="text-xs tabular-nums"><div x-text="row.rx"></div><div class="text-muted-foreground" x-text="row.tx"></div></td>
+                    <td x-show="wideResources" class="text-xs tabular-nums"><div x-text="row.read"></div><div class="text-muted-foreground" x-text="row.write"></div></td>
+                    <td x-show="wideResources" class="text-xs tabular-nums" x-text="row.pids"></td>
+                    <td><button class="btn" data-variant="ghost" data-size="icon-sm" type="button" :aria-label="'History for ' + row.name" :aria-expanded="row.id === selectedID" @click.stop="toggleResource(row.id)"><svg class="size-4 transition-transform" :class="row.id === selectedID ? 'rotate-180' : ''" aria-hidden="true"><use href="/assets/navigation.svg#chevron"></use></svg></button></td>
+                  </tr></template>
+                  <template x-if="compactResources">
+                    <tr class="resource-summary cursor-pointer" :data-state="row.id === selectedID ? 'selected' : ''" @click="toggleResource(row.id)">
+                      <td class="p-0">
+                        <article class="item gap-2" data-size="sm">
+                          <figure><span class="avatar size-9 rounded-lg"><img :src="row.icon" @error="fallbackIcon" loading="lazy" alt=""></span></figure>
+                          <section class="min-w-0"><h3 class="whitespace-normal break-words" x-text="row.name"></h3><p class="inline-flex items-center gap-1.5 text-xs" :class="row.stateClass"><span class="status-dot"></span><span x-text="row.stateText"></span><span class="text-muted-foreground" x-show="sampleStale(row)">· stale</span></p></section>
+                          <div><button class="btn" data-variant="ghost" data-size="icon" type="button" :aria-label="'History for ' + row.name" :aria-expanded="row.id === selectedID" @click.stop="toggleResource(row.id)"><svg class="size-4 transition-transform" :class="row.id === selectedID ? 'rotate-180' : ''" aria-hidden="true"><use href="/assets/navigation.svg#chevron"></use></svg></button></div>
+                          <footer class="grid grid-cols-2 gap-3">
+                            <div class="grid gap-1 flex-1"><span class="text-xs text-muted-foreground">CPU</span><strong class="tabular-nums font-medium" x-text="row.cpuText"></strong><div class="progress h-1.5 bg-foreground/10" data-metric="cpu" role="progressbar" aria-label="CPU" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="row.cpuProgress"><span class="rounded-full" :style="row.cpuBar"></span></div></div>
+                            <div class="grid gap-1 flex-1"><span class="text-xs text-muted-foreground">RAM</span><strong class="tabular-nums font-medium" x-text="row.memoryText"></strong><div class="progress h-1.5 bg-foreground/10" data-metric="memory" role="progressbar" aria-label="RAM" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="row.memoryPercent"><span class="rounded-full" :style="row.memoryBar"></span></div></div>
+                          </footer>
+                        </article>
+                      </td>
+                    </tr>
+                  </template>
+                  <template x-if="row.id === historyPanelID">
+                    <tr class="resource-history-row"><td :colspan="compactResources ? 1 : wideResources ? 8 : 4" class="p-0 whitespace-normal">
+                      <details class="transition-details" :open="row.id === selectedID">
+                        <summary class="sr-only" tabindex="-1" aria-hidden="true">Container history</summary>
+                        <section class="history-panel grid gap-3 p-3" aria-label="Container history">
+      <p class="text-xs text-muted-foreground break-all" x-text="row.image"></p>
+      <div x-show="!wideResources" class="compact-resource-details text-xs grid gap-2 border-b pb-3">
+        <div class="flex justify-between gap-2"><span class="text-muted-foreground">Network ↓ / ↑</span><span class="tabular-nums text-right"><span x-text="row.rx"></span> / <span x-text="row.tx"></span></span></div>
+        <div class="flex justify-between gap-2"><span class="text-muted-foreground">Disk R / W</span><span class="tabular-nums text-right"><span x-text="row.read"></span> / <span x-text="row.write"></span></span></div>
+        <div class="flex justify-between gap-2"><span class="text-muted-foreground">PIDs</span><span x-text="row.pids"></span></div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3"><p class="text-sm text-muted-foreground" x-text="historyCaption"></p>
+        <fieldset><legend class="sr-only">History range</legend><div class="button-group"><label class="btn" data-variant="outline" data-size="sm"><input type="radio" name="history-range" value="1h" x-model="historyRange">1h</label><label class="btn" data-variant="outline" data-size="sm"><input type="radio" name="history-range" value="6h" x-model="historyRange">6h</label><label class="btn" data-variant="outline" data-size="sm"><input type="radio" name="history-range" value="24h" x-model="historyRange">24h</label><label class="btn" data-variant="outline" data-size="sm"><input type="radio" name="history-range" value="7d" x-model="historyRange">7d</label></div></fieldset>
+      </div>
+      <div class="alert" data-variant="destructive" x-show="historyError" role="status"><p x-text="historyError"></p><button type="button" class="btn" data-variant="outline" data-size="sm" @click="loadHistory">Retry</button></div>
+      <div class="flex flex-wrap justify-between items-center gap-2" x-show="hasHistory"><p class="text-xs text-muted-foreground" x-text="historyCoverage"></p><button type="button" class="btn" data-variant="outline" data-size="sm" x-show="historyCanFit" @click="toggleHistoryFit" :aria-pressed="historyFit" x-text="historyFit ? 'Full range' : 'Fit recorded data'"></button></div>
+      <fieldset><legend class="sr-only">History metrics</legend><div class="button-group">
+        <label class="btn" data-variant="outline" data-size="sm"><input type="radio" name="history-mode" value="usage" x-model="historyMode">CPU / RAM</label>
+        <label class="btn" data-variant="outline" data-size="sm"><input type="radio" name="history-mode" value="network" x-model="historyMode">Network</label>
+        <label class="btn" data-variant="outline" data-size="sm"><input type="radio" name="history-mode" value="disk" x-model="historyMode">Disk</label>
+      </div></fieldset>
+      <div class="grid gap-3 lg:grid-cols-2" x-show="hasHistory || historyLoading">
+        <template x-for="chart in historyCharts" :key="chart.id">
+          <article class="card" data-size="sm">
+            <header><p x-text="chart.label"></p><h4 class="text-2xl font-semibold tabular-nums" x-text="chart.latest"></h4><span class="card-action text-xs text-muted-foreground" x-text="chart.average"></span></header>
+            <section><div class="chart relative h-44 w-full">
+              <div class="skeleton absolute inset-0" x-show="historyLoading && !hasHistory"></div>
+              <div class="empty h-full" x-show="hasHistory && !chart.available"><div class="empty-header"><p>No recorded measurements</p></div></div>
+              <canvas x-show="hasHistory && chart.available" :data-history-chart="chart.id" @pointerdown="dismissChartTooltips" @pointermove="dismissChartTooltips" role="img" :aria-label="chart.label + ' history'"></canvas>
+            </div></section>
+          </article>
+        </template>
+      </div>
+    </section>
+                      </details>
+                    </td></tr>
+                  </template>
+                </tbody>
+              </template>
+            </table>
+            <div class="empty" x-show="noResourceRows"><div class="empty-header"><h3>No matching containers</h3></div></div>
+          </div>
+        </div>
+          </div>
+          <div role="tabpanel" id="hardware-panel" aria-labelledby="hardware-tab" tabindex="0" class="grid grid-cols-1 min-w-0 gap-4" hidden>
+        <article class="card" data-size="sm"><header><h3 x-text="deviceName"></h3><p x-text="hardwareHeading"></p></header>
+          <section class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 text-sm">
+<div class="grid gap-1 min-w-0"><span class="text-xs text-muted-foreground">Architecture</span><strong class="font-medium break-words" x-text="architectureText"></strong></div><div class="grid gap-1 min-w-0"><span class="text-xs text-muted-foreground">Operating system</span><strong class="font-medium break-words" x-text="osText"></strong></div><div class="grid gap-1 min-w-0"><span class="text-xs text-muted-foreground">Kernel</span><strong class="font-medium break-words" x-text="kernelText"></strong></div><div class="grid gap-1 min-w-0"><span class="text-xs text-muted-foreground">Temperature</span><strong class="font-medium break-words" :class="temperatureClass" x-text="temperatureText"></strong></div>
+            <div x-show="hasGPU" class="grid gap-1"><span class="text-xs text-muted-foreground">GPU</span><strong class="font-medium break-words" x-text="gpuNames"></strong></div>
+            <template x-for="battery in batteryRows" :key="battery.name"><div class="grid gap-1"><span class="text-xs text-muted-foreground">Battery</span><strong class="font-medium" x-text="battery.label"></strong></div></template>
+          </section>
+        </article>
+        <div><h3 class="text-lg font-semibold">Host hardware</h3></div>
+        <div class="grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] items-start">
+          <article class="card" data-size="sm"><header><h4>CPU cores</h4><p x-text="architectureText"></p></header><section><div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] md:grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-x-4 gap-y-3">
+    <template x-for="core in coreRows" :key="core.id"><div class="grid gap-1 min-w-0">
+      <div class="flex justify-between gap-1"><span class="text-xs" x-text="core.label"></span><strong class="text-xs tabular-nums" x-text="core.usageText"></strong></div>
+      <div class="progress h-1.5 bg-foreground/10" data-metric="cpu" role="progressbar" aria-label="Core utilization" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="core.usage"><span class="rounded-full" :style="core.bar"></span></div>
+      <p class="text-xs text-muted-foreground break-words" x-show="core.freq" x-text="core.freq"></p>
+    </div></template></div></section></article>
+          <div class="grid gap-3 min-w-0">
+          <article class="card" data-size="sm"><header><h4>Memory & storage</h4><p>Host filesystem and swap</p></header><section class="text-sm"><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">RAM available</span><strong class="font-medium text-right break-words min-w-0" x-text="memoryAvailableText"></strong></div><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">Swap</span><strong class="font-medium text-right break-words min-w-0" x-text="swapText"></strong></div><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">Disk available</span><strong class="font-medium text-right break-words min-w-0" x-text="diskAvailableText"></strong></div><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground">CPU load (1 / 5 / 15 min)</span><strong class="font-medium text-right break-words min-w-0" x-text="loadText"></strong></div></section></article>
+        <div x-show="hasGPU" class="grid gap-3">
+          <div class="grid gap-3"><template x-for="gpu in gpuRows" :key="gpu.id">
+            <article class="card" data-size="sm"><header><h4>Graphics</h4><p class="break-words" x-text="gpu.name"></p><p x-text="gpu.description"></p></header><section class="text-sm">
+              <div x-show="gpu.usageText !== '—'"><div class="flex items-baseline justify-between gap-3 py-2"><span class="text-muted-foreground">Utilization</span><strong class="font-medium tabular-nums" x-text="gpu.usageText"></strong></div><div class="progress h-1.5 bg-foreground/10" data-metric="cpu" role="progressbar" aria-label="GPU utilization" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="gpu.usage"><span class="rounded-full" :style="gpu.usageBar"></span></div></div>
+              <template x-for="field in gpu.fields" :key="field.label"><div class="flex items-baseline justify-between gap-3 border-b py-2 last:border-b-0"><span class="text-muted-foreground" x-text="field.label"></span><strong class="font-medium tabular-nums" x-text="field.value"></strong></div></template>
+              <p class="text-xs text-muted-foreground" x-show="gpu.usageText === '—' && !gpu.fields.length">No readable GPU measurements</p>
+            </section></article></template></div>
+        </div>
+          </div>
+        </div>
+          </div>
+        </div>
+      </section></template>

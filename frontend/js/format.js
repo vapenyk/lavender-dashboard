@@ -27,3 +27,6 @@
 
   window.Lavender = { storage, formatBytes, unit, formatCPU, formatRate, textPercent, width, percent, humanName };
 })();
+
+// Dashboard sections register here; dashboard.js merges them.
+window.Lavender.parts = [];
