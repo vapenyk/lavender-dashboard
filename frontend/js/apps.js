@@ -142,6 +142,7 @@
     const sample = row.sample || {};
     return {
       ...row,
+      imageShort: (row.image || "").replace(/(@[a-z0-9]+:[a-f0-9]{12})[a-f0-9]+$/i, "$1…"),
       icon: iconFor(row, theme),
       stateText: row.state ? row.state[0].toUpperCase() + row.state.slice(1) : "Unknown",
       stateClass: row.state === "running" ? "online" : "",

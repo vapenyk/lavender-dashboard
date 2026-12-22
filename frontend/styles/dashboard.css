@@ -71,7 +71,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .resource-summary .avatar img { object-fit: contain; }
 
 .metric-chevron { position: absolute; top: 1rem; right: .8rem; transition: transform .2s; }
-.resource-name-cell { width: 100%; max-width: 0; }
+.resource-name-cell { width: 50%; max-width: 0; }
+.resource-metric-cell { width: 20%; }
+.resource-table [data-wide="true"] .resource-name-cell { width: 38%; }
+.resource-table [data-wide="true"] .resource-metric-cell { width: 12%; }
 .resource-table { container-type: inline-size; }
 .resource-table tbody + tbody { border-top: 1px solid var(--border); }
 .resource-history-row { background: var(--background); }

@@ -12,3 +12,13 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
 }
+
+@layer utilities {
+  .accordion > details > summary {
+    @apply hover:no-underline hover:bg-muted;
+  }
+
+  .accordion > details > section {
+    @apply border-t pt-3;
+  }
+}

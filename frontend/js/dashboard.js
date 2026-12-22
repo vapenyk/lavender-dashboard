@@ -8,7 +8,7 @@ document.addEventListener("alpine:init", () => {
   const {
     storage, formatBytes, unit, formatCPU, textPercent, width, percent, humanName,
     distinctNames, detectMode, viewApp, managerView, resourceView, measurement, fallbackIcon,
-    sensorChip, historyChartViews, loadChartLibraries, clearHistoryCharts, renderHistoryCharts, dismissChartTooltips
+    sensorChip, powerViews, historyChartViews, loadChartLibraries, clearHistoryCharts, renderHistoryCharts, dismissChartTooltips
   } = window.Lavender;
 
   function disclosureDelay(element) {
@@ -496,23 +496,9 @@ document.addEventListener("alpine:init", () => {
         { label: "CPU package power", value: p.cpuW, detail: "Measured energy counter rate" }
       ].filter(metric => Number.isFinite(metric.value)).map(metric => ({ ...metric, value: unit(metric.value, "W") }));
     },
-    get powerRows() {
-      const kinds = { input: "Power input", battery: "Battery", cpu: "CPU package", domain: "Energy domain", sensor: "Hardware sensor", ups: "UPS" };
-      return (this.snapshot.power?.readings || []).map(r => ({
-        ...r,
-        displayName: humanName(r.name),
-        kindText: kinds[r.kind] || r.kind,
-        fields: [
-          { label: "Power", value: unit(r.powerW, "W") },
-          { label: "Voltage", value: unit(r.voltageV, "V") },
-          { label: "Current", value: unit(r.currentA, "A", 3) },
-          { label: "Charge level", value: textPercent(r.capacity) },
-          { label: "Status", value: [r.online === true ? "Online" : r.online === false ? "Offline" : "", r.status].filter(Boolean).join(" · ") || "—" }
-        ].filter(field => field.value !== "—"),
-      }));
-    },
-    get powerHeadline() { return this.powerSummary[0]; },
-    get powerSecondary() { return this.powerSummary.slice(1); },
+    get powerRows() { return powerViews(this.snapshot.power?.readings || []); },
+    get availablePowerRows() { return this.powerRows.filter(row => row.fields.length || row.offline); },
+    get unavailablePowerRows() { return this.powerRows.filter(row => !row.fields.length && !row.offline); },
     get noPowerRows() { return this.powerRows.length === 0; },
     get nutUnavailable() { return this.snapshot.power?.nutStatus === "unavailable"; },
     get gpuNames() { return (this.snapshot.gpus || []).map(g => g.name).join(", "); },
@@ -531,7 +517,11 @@ document.addEventListener("alpine:init", () => {
         ].filter(field => field.value !== null)
       }));
     },
-    get deviceName() { return this.snapshot.hardware.model || this.snapshot.name; },
+    get deviceName() {
+      const name = this.snapshot.hardware.model || this.snapshot.name;
+      const suffix = name.match(/(?:^|\s)([^\s_]+)_\1$/i);
+      return suffix ? name.slice(0, -suffix[1].length - 1) : name;
+    },
     get architectureText() {
       const h = this.snapshot.hardware;
       return [h.architecture, h.cores ? h.cores + " logical cores" : ""].filter(Boolean).join(" · ") || "—";
@@ -540,6 +530,10 @@ document.addEventListener("alpine:init", () => {
     get kernelText() { return this.snapshot.hardware.kernel || "—"; },
     get hardwareHeading() { return [this.snapshot.hardware.cpuModel, this.snapshot.hardware.architecture].filter(Boolean).join(" · ") || "Host hardware"; },
     get temperatureText() { return Number.isFinite(this.snapshot.metrics.cpuTemperature) ? this.snapshot.metrics.cpuTemperature.toFixed(1) + " °C" : "Unavailable"; },
+    get temperatureClass() {
+      const level = this.snapshot.metrics.cpuTemperatureAlert;
+      return level === "critical" ? "sensor-critical" : level === "warning" ? "sensor-warning" : "";
+    },
     get batteryRows() {
       return (this.snapshot.metrics.batteries || []).map(b => ({
         ...b, label: (Number.isFinite(b.capacity) ? b.capacity.toFixed(0) + "% · " : "") + (b.status || "Unknown")

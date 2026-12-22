@@ -13,6 +13,23 @@
     return unit(value, reading.unit || "", precision).trim();
   }
 
+  function alertClass(alerts) {
+    return alerts.some(a => a.level === "critical") ? "sensor-critical" : alerts.length ? "sensor-warning" : "";
+  }
+
+  function limitGroups(reading) {
+    const groups = new Map();
+    for (const limit of reading.limits || []) {
+      const values = groups.get(limit.name) || [];
+      values.push(limit.value);
+      groups.set(limit.name, values);
+    }
+    return [...groups].map(([name, values]) => ({
+      name: humanName(name),
+      values: [...new Set(values.sort((a,b) => a-b).map(value => sensorValue(reading, value)))]
+    }));
+  }
+
   function sensorChip(chip, query) {
     const matchesChip = [chip.name, chip.device, chip.source].join(" ").toLowerCase().includes(query);
     const readings = (chip.readings || []).filter(r => matchesChip || [r.name, r.kind, r.attribute, sensorKinds[r.kind]].join(" ").toLowerCase().includes(query));
@@ -33,10 +50,8 @@
           min === max ? sensorValue(rows[0], max) : sensorValue(rows[0], min) + " – " + sensorValue(rows[0], max);
       }
       const icon = { temperature: "temperature", fan: "fan", voltage: "power", current: "power", power: "power", energy: "battery", frequency: "resources" }[kind] || "sensors";
-      const metric = ["voltage", "current", "power", "energy"].includes(kind) ? "power" : kind;
-      return { kind, icon, metric, label: sensorKinds[kind] || kind, value };
+      return { kind, icon, label: sensorKinds[kind] || kind, value, statusClass: alertClass(rows.flatMap(r => r.alerts || [])) };
     });
-    const critical = alerts.some(a => a.level === "critical");
     return {
       ...chip, summary,
       displayName: humanName(chip.name),
@@ -44,12 +59,13 @@
       deviceText: chip.device ? chip.device.split("/").at(-1) + " · hwmon" : chip.source === "thermal" ? "Linux thermal" : "Linux hwmon",
       countText: readings.length + (readings.length === 1 ? " reading" : " readings"),
       statusText: alerts.length ? alerts.length + (alerts.length === 1 ? " alert" : " alerts") : "No alerts",
-      statusClass: critical ? "sensor-critical" : alerts.length ? "sensor-warning" : "sensor-ok",
+      statusClass: alertClass(alerts),
       readings: readings.map(r => ({
         ...r,
         categoryText: [sensorKinds[r.kind] || r.kind, r.attribute].filter(Boolean).join(" · "),
         valueText: sensorValue(r),
-        limitText: (r.limits || []).map(l => l.name + " " + sensorValue(r,l.value)).join(" · "),
+        limitGroups: limitGroups(r),
+        statusClass: alertClass(r.alerts || []),
         alertText: (r.alerts || []).map(a => a.message).join(" · "),
         alertClass: r.alerts?.some(a => a.level === "critical") ? "sensor-critical" : "sensor-warning"
       }))

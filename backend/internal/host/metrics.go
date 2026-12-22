@@ -13,21 +13,22 @@ import (
 )
 
 type Metrics struct {
-	CPU             *float64        `json:"cpu"`
-	MemoryUsed      uint64          `json:"memoryUsed"`
-	MemoryTotal     uint64          `json:"memoryTotal"`
-	MemoryAvailable uint64          `json:"memoryAvailable"`
-	DiskUsed        uint64          `json:"diskUsed"`
-	DiskTotal       uint64          `json:"diskTotal"`
-	DiskAvailable   uint64          `json:"diskAvailable"`
-	SwapUsed        uint64          `json:"swapUsed"`
-	SwapTotal       uint64          `json:"swapTotal"`
-	Uptime          uint64          `json:"uptime"`
-	Load            []float64       `json:"load"`
-	CPUTemperature  *float64        `json:"cpuTemperature"`
-	Cores           []CPUCore       `json:"cores"`
-	Sensors         []ThermalSensor `json:"sensors"`
-	Batteries       []BatteryInfo   `json:"batteries"`
+	CPU                 *float64        `json:"cpu"`
+	MemoryUsed          uint64          `json:"memoryUsed"`
+	MemoryTotal         uint64          `json:"memoryTotal"`
+	MemoryAvailable     uint64          `json:"memoryAvailable"`
+	DiskUsed            uint64          `json:"diskUsed"`
+	DiskTotal           uint64          `json:"diskTotal"`
+	DiskAvailable       uint64          `json:"diskAvailable"`
+	SwapUsed            uint64          `json:"swapUsed"`
+	SwapTotal           uint64          `json:"swapTotal"`
+	Uptime              uint64          `json:"uptime"`
+	Load                []float64       `json:"load"`
+	CPUTemperature      *float64        `json:"cpuTemperature"`
+	CPUTemperatureAlert string          `json:"cpuTemperatureAlert,omitempty"`
+	Cores               []CPUCore       `json:"cores"`
+	Sensors             []ThermalSensor `json:"sensors"`
+	Batteries           []BatteryInfo   `json:"batteries"`
 }
 
 type CPUCore struct {
@@ -175,8 +176,15 @@ func (c *Collector) Read(chips []sensors.Chip) Metrics {
 			case "coretemp", "k10temp", "zenpower", "cpu_thermal":
 				cpu = true
 			}
-			if cpu && (m.CPUTemperature == nil || value > *m.CPUTemperature) {
-				m.CPUTemperature = &value
+			if cpu {
+				if m.CPUTemperature == nil || value > *m.CPUTemperature {
+					m.CPUTemperature = &value
+				}
+				for _, alert := range reading.Alerts {
+					if alert.Level == "critical" || (alert.Level == "warning" && m.CPUTemperatureAlert == "") {
+						m.CPUTemperatureAlert = alert.Level
+					}
+				}
 			}
 		}
 	}
