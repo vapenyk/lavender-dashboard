@@ -34,7 +34,11 @@ jobs:
           cache-dependency-path: go.sum
       - run: go test ./...
       - run: go vet ./...
-      - run: for script in frontend/js/*.js frontend/js/dashboard/*.js; do node --check "$script" || exit; done
+      - name: Check browser modules
+        run: |
+          while IFS= read -r -d '' script; do
+            node --input-type=module --check < "$script" || exit 1
+          done < <(find frontend/static -name '*.js' -print0)
 
   image:
     needs: test

@@ -1,0 +1,308 @@
+.telemetry {
+  --telemetry-line: var(--ui-border, color-mix(in srgb, currentColor 20%, transparent));
+  --telemetry-gap: var(--ui-space-4, 1rem);
+  min-width: 0;
+}
+
+.telemetry[hidden],
+.telemetry [hidden] {
+  display: none !important;
+}
+
+.telemetry h1,
+.telemetry h2,
+.telemetry h3,
+.telemetry h4,
+.telemetry p,
+.telemetry dl,
+.telemetry dd {
+  margin: 0;
+}
+
+.telemetry h1 {
+  font-size: clamp(1.35rem, 1.1rem + 1vw, 1.9rem);
+  line-height: 1.15;
+}
+
+.telemetry h2 {
+  font-size: 1rem;
+}
+
+.telemetry h3,
+.telemetry h4 {
+  font-size: 0.875rem;
+}
+
+.telemetry .telemetry-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem var(--telemetry-gap);
+  padding-block: 0 0.85rem;
+  border-bottom: 1px solid var(--telemetry-line);
+}
+
+.telemetry .telemetry-heading h1 + p {
+  margin-top: 0.35rem;
+}
+
+.telemetry .telemetry-freshness,
+.telemetry .telemetry-note,
+.telemetry .telemetry-search-count,
+.telemetry .telemetry-device-meta {
+  font-size: 0.8rem;
+}
+
+.telemetry .telemetry-note,
+.telemetry .telemetry-empty,
+.telemetry .telemetry-search-count {
+  margin-block: 0.6rem;
+}
+
+.telemetry .telemetry-empty {
+  padding-block: 0.65rem;
+}
+
+.telemetry .telemetry-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0;
+}
+
+.telemetry .telemetry-totals > .telemetry-pair {
+  padding: 0.7rem 0.75rem 0.7rem 0;
+  border-bottom: 1px solid var(--telemetry-line);
+}
+
+.telemetry .telemetry-totals > .telemetry-pair dd {
+  font-size: 1.12rem;
+  font-weight: 600;
+}
+
+.telemetry .telemetry-pair {
+  min-width: 0;
+}
+
+.telemetry .telemetry-pair dt {
+  margin-bottom: 0.15rem;
+  font-size: 0.78rem;
+}
+
+.telemetry .telemetry-pair dd,
+.telemetry .telemetry-value {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.telemetry .telemetry-stack,
+.telemetry .telemetry-sensor-groups {
+  display: grid;
+  gap: var(--telemetry-gap);
+}
+
+.telemetry .telemetry-stack:not(:empty),
+.telemetry .telemetry-unavailable,
+.telemetry .telemetry-summary,
+.telemetry .telemetry-alerts,
+.telemetry .telemetry-toolbar {
+  margin-top: var(--telemetry-gap);
+}
+
+.telemetry .telemetry-rows,
+.telemetry .telemetry-channel-alerts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.telemetry .telemetry-rows {
+  margin-top: 0.45rem;
+}
+
+.telemetry .telemetry-power-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(0, 2fr);
+  align-items: start;
+  column-gap: var(--telemetry-gap);
+  row-gap: 0.4rem;
+  border-top: 1px solid var(--telemetry-line);
+  padding-block: 0.55rem;
+}
+
+.telemetry .telemetry-identity {
+  display: grid;
+  gap: 0.12rem;
+  grid-row: 1 / span 2;
+  overflow-wrap: anywhere;
+}
+
+.telemetry .telemetry-identity .ui-muted {
+  font-size: 0.8rem;
+}
+
+.telemetry .telemetry-measurements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.telemetry .telemetry-power-row > :not(.telemetry-identity) {
+  grid-column: 2;
+}
+
+.telemetry .telemetry-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.telemetry summary {
+  cursor: pointer;
+}
+
+.telemetry .telemetry-unavailable {
+  border-top: 1px solid var(--telemetry-line);
+  padding-top: 0.65rem;
+}
+
+.telemetry .telemetry-toolbar,
+.telemetry .telemetry-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem var(--telemetry-gap);
+  align-items: center;
+}
+
+.telemetry .telemetry-search {
+  flex: 1 1 15rem;
+  max-width: 25rem;
+}
+
+.telemetry .telemetry-search input {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.telemetry .telemetry-device {
+  min-width: 0;
+  padding: 0.15rem 0.75rem;
+}
+
+.telemetry .telemetry-disclosure {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  column-gap: 0.55rem;
+  row-gap: 0.25rem;
+  padding-block: 0.5rem;
+  list-style: none;
+}
+
+.telemetry .telemetry-disclosure::-webkit-details-marker {
+  display: none;
+}
+
+.telemetry .telemetry-disclosure::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(-45deg);
+  align-self: center;
+  margin-inline: 0.1rem 0.15rem;
+}
+
+.telemetry details[open] > .telemetry-disclosure::before {
+  transform: rotate(45deg) translateY(-0.1rem);
+}
+
+.telemetry .telemetry-disclosure-label,
+.telemetry .telemetry-device-meta {
+  overflow-wrap: anywhere;
+}
+
+.telemetry .telemetry-device-summary {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+
+.telemetry .telemetry-device-summary > .ui-muted {
+  font-size: 0.78rem;
+}
+
+.telemetry .telemetry-device-meta {
+  border-top: 1px solid var(--telemetry-line);
+  padding-top: 0.55rem;
+}
+
+.telemetry .telemetry-sensor-groups {
+  padding-block: 0.75rem;
+}
+
+.telemetry .telemetry-sensor-kind > h3 {
+  padding-bottom: 0.3rem;
+}
+
+.telemetry .telemetry-channel {
+  border-top: 1px solid var(--telemetry-line);
+}
+
+.telemetry .telemetry-channel-body {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.2rem 0 0.75rem 1.25rem;
+}
+
+.telemetry .telemetry-channel-alerts {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.telemetry .telemetry-channel-alerts li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.telemetry .telemetry-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem 1.25rem;
+}
+
+.telemetry .telemetry-limit-group {
+  border-top: 1px solid var(--telemetry-line);
+  padding-block: 0.45rem 0;
+}
+
+.telemetry .telemetry-limit-group h4 {
+  margin-bottom: 0.3rem;
+}
+
+@media (max-width: 36rem) {
+  .telemetry .telemetry-power-row {
+    grid-template-columns: 1fr;
+  }
+
+  .telemetry .telemetry-identity {
+    grid-row: auto;
+  }
+
+  .telemetry .telemetry-power-row > :not(.telemetry-identity) {
+    grid-column: 1;
+  }
+
+  .telemetry .telemetry-disclosure {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .telemetry .telemetry-disclosure > .telemetry-badges {
+    grid-column: 2 / -1;
+  }
+}

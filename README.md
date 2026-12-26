@@ -136,24 +136,11 @@ See all versions on the [releases page](https://github.com/vapenyk/lavender-dash
 
 ## Development
 
-Go serves an embedded HTML, Basecoat CSS and Alpine.js frontend. The production Docker image runs a single static Go binary.
+Go serves an embedded HTML shell with plain CSS and native JavaScript modules. The production Docker image runs a single static Go binary; there is no frontend build step or runtime CDN dependency. Text assets are compressed once and revalidated by content. The browser pauses live events in background tabs.
 
-The dashboard has a compact application launcher, expandable host metrics, detailed Resources, Power and Sensors pages, and responsive desktop and mobile navigation. The launcher shows applications with discoverable links by default. All services reveals internal containers, grouped by Compose project when several services share a project. Container history expands within the container list. Tap an app to open it. The details button, right-click or touch-and-hold open its resource metrics and available LAN, Tailscale and public links. Swipe horizontally on the mobile dock to switch pages. The theme follows the device by default; the button next to the connection status cycles through system, light and dark. Theme and connection preferences are stored in the browser.
+The launcher defaults to apps with discoverable links. All services also shows internal containers. Tap an app to open it, or use the details button, right-click, or touch-and-hold to see resource metrics and available LAN, Tailscale, and public links. Swipe on the mobile navigation bar to switch sections. Theme and access preferences are stored in the browser.
 
-The precompiled [Basecoat CSS](https://basecoatui.com/) 1.4.9 Luma stylesheet and its interactive components, Alpine.js and Chart.js are included in separate directories under `frontend/vendor/`, together with their licenses. The interface uses the local system font. Chart libraries load only when opening container history. Static text assets are compressed once in memory and revalidated by content, and background tabs pause live events. The interface uses local assets and requires no frontend build or runtime CDN dependency.
-
-Basecoat provides component appearances and interactions, and Tailwind utilities handle layout. The sensor cards are plain `details` elements styled with Tailwind. `frontend/styles/dashboard.css` defines semantic metric colors, layout and animation timing. The small Tailwind utility stylesheet is also checked in, so only contributors who change utility classes in `index.html` or `partials/` need to regenerate it. The standalone Basecoat bundle does not include general Tailwind utilities.
-
-To regenerate the utility stylesheet, use the pinned Tailwind CLI in a temporary directory:
-
-```sh
-tmp="$(mktemp -d)"
-npm install --prefix "$tmp" --no-audit --no-fund tailwindcss@4.3.5 @tailwindcss/cli@4.3.5
-cp -r frontend/index.html frontend/partials frontend/utilities.input.css "$tmp/"
-"$tmp/node_modules/.bin/tailwindcss" -i "$tmp/utilities.input.css" -o frontend/vendor/tailwind/utilities.css --minify
-```
-
-Docker builds and GitHub Actions use the checked-in stylesheet directly.
+The portable UI kit in `frontend/static/ui/` provides shared styles for native controls and Web Components for tabs and dialogs. It can be copied into another project independently of Lavender's API, routes, and views. Preview the components at `/ui/example.html`.
 
 ### Project layout
 
@@ -173,20 +160,15 @@ backend/
     sysfs/           Linux sysfs readers
     httpclient/      Shared HTTP transport and JSON requests
 frontend/
-  index.html         Page skeleton
-  partials/          Sections and shared blocks as Go templates
-  js/                Data preparation, formatting, charts and early theme
-    dashboard.js     Shared state; merges the parts in dashboard/
-    dashboard/       Connection, apps, resources, hardware, overview and UI
-  styles/            Theme tokens and dashboard-specific CSS
-  assets/            Icon sprite
-  vendor/            Basecoat, Tailwind utilities, Alpine.js and Chart.js
+  templates/         Go HTML shell and page sections
+  static/            Styles, native modules, and public assets
+    ui/              Portable CSS and Web Components
 go.mod               Shared Go module
 ```
 
 The dashboard package coordinates the data providers. Hardware collectors depend on sysfs readers, and the application view combines Docker containers with Cloudflare routes. Tests live next to the packages they cover.
 
-Run `go test ./...` and `go vet ./...` to check the code, or `go run ./backend` to start the server locally. The frontend is embedded by Go, which assembles `index.html` from the partials at startup, so it needs no separate build step. Build the Docker image locally with:
+Run `go test ./...` and `go vet ./...` to check the code, or `go run ./backend` to start the server locally. Go assembles the HTML shell at startup and serves only the files in `frontend/static/`. Build the Docker image locally with:
 
 ```sh
 docker compose -f compose.yaml -f compose.build.yaml up -d --build

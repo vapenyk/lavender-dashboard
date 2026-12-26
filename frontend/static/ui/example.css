@@ -1,0 +1,31 @@
+body {
+  min-block-size: 100vh;
+}
+
+main {
+  display: grid;
+  gap: 1rem;
+  max-inline-size: 42rem;
+  margin-inline: auto;
+  padding: 1rem;
+}
+
+.example-stack {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.example-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+ui-tabs [data-panel] {
+  margin-block-start: 0.75rem;
+}
+
+dialog form {
+  margin: 0;
+}

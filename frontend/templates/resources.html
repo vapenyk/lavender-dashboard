@@ -1,0 +1,103 @@
+{{define "resources"}}
+<section id="resources" class="ui-resources" data-view hidden aria-labelledby="resources-heading">
+  <header class="ui-resources-heading">
+    <h1 id="resources-heading">Resources</h1>
+    <p>Container activity and host hardware.</p>
+  </header>
+
+  <ui-tabs class="ui-resources-tabs">
+    <div class="ui-resources-tablist" data-tab-list role="tablist" aria-label="Resource views">
+      <button id="resources-containers-tab" type="button" role="tab" data-tab="containers" aria-controls="resources-containers" aria-selected="true">Containers</button>
+      <button id="resources-hardware-tab" type="button" role="tab" data-tab="hardware" aria-controls="resources-hardware" aria-selected="false" tabindex="-1">Hardware</button>
+    </div>
+
+    <div id="resources-containers" data-panel="containers" role="tabpanel" aria-labelledby="resources-containers-tab">
+      <dl class="ui-resources-summary" aria-label="Resource summary">
+        <div><dt>Host CPU</dt><dd data-summary="cpu">—</dd></div>
+        <div><dt>Container RAM</dt><dd data-summary="ram">—</dd></div>
+        <div><dt>Top CPU container</dt><dd data-summary="top-cpu">—</dd><dd class="ui-resources-muted" data-summary="top-cpu-value"></dd></div>
+        <div><dt>Top RAM container</dt><dd data-summary="top-ram">—</dd><dd class="ui-resources-muted" data-summary="top-ram-value"></dd></div>
+      </dl>
+      <div class="ui-resources-toolbar">
+        <label class="ui-resources-search">Filter containers
+          <input class="ui-input" type="search" data-resource-filter autocomplete="off" placeholder="Name, project, image…">
+        </label>
+        <label>Sort by
+          <select class="ui-input" data-resource-sort>
+            <option value="cpu">CPU</option>
+            <option value="ram">RAM</option>
+            <option value="network">Network throughput</option>
+            <option value="disk">Disk throughput</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+        <button class="ui-button" type="button" data-resource-resort>Re-sort</button>
+      </div>
+
+      <p class="ui-resources-muted ui-resources-notice" data-resources-connection hidden>Live updates interrupted. Showing last received values.</p>
+      <p class="ui-resources-muted ui-resources-notice" data-resources-empty role="status">Waiting for resource data…</p>
+      <table class="ui-resources-table" hidden>
+        <caption class="ui-resources-sr-only">Container resource usage. Expand a container for additional metrics and history.</caption>
+        <colgroup><col class="ui-resources-name-col"><col class="ui-resources-state-col"><col><col><col><col><col></colgroup>
+        <thead>
+          <tr>
+            <th scope="col" data-resource-column="name">Container</th>
+            <th scope="col">State</th>
+            <th scope="col" data-resource-column="cpu" aria-sort="descending">CPU</th>
+            <th scope="col" data-resource-column="ram">RAM <small class="ui-resources-ram-limit">Used / limit</small></th>
+            <th class="ui-resources-wide" scope="col" data-resource-column="network">Network <small>RX / TX</small></th>
+            <th class="ui-resources-wide" scope="col" data-resource-column="disk">Disk I/O <small>Read / write</small></th>
+            <th class="ui-resources-wide" scope="col">PIDs</th>
+          </tr>
+        </thead>
+        <tbody data-resource-rows></tbody>
+      </table>
+    </div>
+
+    <div id="resources-hardware" data-panel="hardware" role="tabpanel" aria-labelledby="resources-hardware-tab" hidden>
+      <p class="ui-resources-muted ui-resources-notice" data-hardware-status role="status">Waiting for hardware data…</p>
+      <div data-hardware-content hidden>
+        <div class="ui-resources-hardware-grid">
+          <section aria-labelledby="resources-system-heading">
+            <h2 id="resources-system-heading">System</h2>
+            <dl class="ui-resources-facts">
+              <div><dt>Model</dt><dd data-hardware="model">—</dd></div>
+              <div><dt>Processor</dt><dd data-hardware="cpuModel">—</dd></div>
+              <div><dt>Architecture</dt><dd data-hardware="architecture">—</dd></div>
+              <div><dt>Operating system</dt><dd data-hardware="os">—</dd></div>
+              <div><dt>Kernel</dt><dd data-hardware="kernel">—</dd></div>
+              <div><dt>Logical cores</dt><dd data-hardware="cores">—</dd></div>
+            </dl>
+          </section>
+          <section aria-labelledby="resources-host-heading">
+            <h2 id="resources-host-heading">Host usage</h2>
+            <dl class="ui-resources-facts">
+              <div><dt>CPU</dt><dd data-hardware="cpu">—</dd></div>
+              <div><dt>CPU temperature</dt><dd data-hardware="temperature">—</dd></div>
+              <div><dt>RAM available / total</dt><dd data-hardware="memory">—</dd></div>
+              <div><dt>Swap used / total</dt><dd data-hardware="swap">—</dd></div>
+              <div><dt>Disk available</dt><dd data-hardware="disk">—</dd></div>
+              <div><dt>Load (1 / 5 / 15 min)</dt><dd data-hardware="load">—</dd></div>
+            </dl>
+          </section>
+        </div>
+        <section class="ui-resources-hardware-section" aria-labelledby="resources-cores-heading" data-hardware-cores hidden>
+          <h2 id="resources-cores-heading">CPU cores</h2>
+          <table class="ui-resources-cores">
+            <thead><tr><th scope="col">Core</th><th scope="col">Usage</th><th scope="col">Current</th><th scope="col">Maximum</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+        <section class="ui-resources-hardware-section" aria-labelledby="resources-batteries-heading" data-hardware-batteries hidden>
+          <h2 id="resources-batteries-heading">Batteries</h2>
+          <dl class="ui-resources-facts"></dl>
+        </section>
+        <section class="ui-resources-hardware-section" aria-labelledby="resources-gpus-heading" data-hardware-gpus hidden>
+          <h2 id="resources-gpus-heading">Graphics</h2>
+          <div class="ui-resources-hardware-grid"></div>
+        </section>
+      </div>
+    </div>
+  </ui-tabs>
+</section>
+{{end}}

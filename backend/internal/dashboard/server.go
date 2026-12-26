@@ -89,6 +89,10 @@ func secureHeaders(next http.Handler) http.Handler {
 }
 
 func Run(assets fs.FS) error {
+	static, err := dashboardAssets(assets)
+	if err != nil {
+		return err
+	}
 	cfg := loadConfig()
 	cfState := "not configured"
 	if cfg.CFAccount != "" && cfg.CFToken != "" {
@@ -177,12 +181,6 @@ func Run(assets fs.FS) error {
 	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) { stream(s, w, r) })
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /icons/{name}", apps.IconHandler())
-	static, err := staticAssets(assets)
-	if err != nil {
-		stop()
-		workers.Wait()
-		return err
-	}
 	mux.Handle("GET /", static)
 	server := &http.Server{Addr: ":8090", Handler: secureHeaders(mux), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 32 << 10}
 	log.Print("Lavender dashboard listening on :8090")

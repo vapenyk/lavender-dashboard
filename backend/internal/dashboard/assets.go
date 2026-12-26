@@ -5,13 +5,13 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"fmt"
+	"html/template"
 	"io/fs"
 	"mime"
 	"net/http"
 	"path"
 	"strconv"
 	"strings"
-	"text/template"
 	"time"
 )
 
@@ -20,37 +20,64 @@ type staticAsset struct {
 	contentType, tag, gzipTag string
 }
 
-// Compress text assets once in memory and revalidate them by content. A new
-// image can release updated assets immediately without relying on cache expiry.
-func staticAssets(assets fs.FS) (http.Handler, error) {
-	files := make(map[string]staticAsset)
-	err := fs.WalkDir(assets, ".", func(name string, entry fs.DirEntry, err error) error {
+func dashboardAssets(assets fs.FS) (http.Handler, error) {
+	page, err := template.ParseFS(assets, "templates/*.html")
+	if err != nil {
+		return nil, fmt.Errorf("parse dashboard templates: %w", err)
+	}
+	var html bytes.Buffer
+	if err := page.ExecuteTemplate(&html, "index.html", nil); err != nil {
+		return nil, fmt.Errorf("render dashboard shell: %w", err)
+	}
+	public, err := fs.Sub(assets, "static")
+	if err != nil {
+		return nil, err
+	}
+	return staticAssets(public, html.Bytes())
+}
+
+func prepareAsset(name string, body []byte) (staticAsset, error) {
+	ext := path.Ext(name)
+	file := staticAsset{body: body, contentType: mime.TypeByExtension(ext), tag: fmt.Sprintf("\"%x\"", sha256.Sum256(body))}
+	switch ext {
+	case ".css", ".js", ".html", ".svg":
+		var compressed bytes.Buffer
+		writer := gzip.NewWriter(&compressed)
+		if _, err := writer.Write(body); err != nil {
+			return staticAsset{}, err
+		}
+		if err := writer.Close(); err != nil {
+			return staticAsset{}, err
+		}
+		if compressed.Len() < len(body) {
+			file.compressed = compressed.Bytes()
+			file.gzipTag = fmt.Sprintf("\"%x\"", sha256.Sum256(file.compressed))
+		}
+	}
+	return file, nil
+}
+
+// Compress text assets once in memory and revalidate them by content.
+func staticAssets(public fs.FS, html []byte) (http.Handler, error) {
+	page, err := prepareAsset("index.html", html)
+	if err != nil {
+		return nil, err
+	}
+	files := map[string]staticAsset{"/index.html": page}
+	err = fs.WalkDir(public, ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
 			return err
 		}
-		// Partials are only used to build index.html.
-		if strings.HasPrefix(name, "partials/") {
-			return nil
-		}
-		body, err := readAsset(assets, name)
+		body, err := fs.ReadFile(public, name)
 		if err != nil {
 			return err
 		}
-		file := staticAsset{body: body, contentType: mime.TypeByExtension(path.Ext(name)), tag: fmt.Sprintf("\"%x\"", sha256.Sum256(body))}
-		switch path.Ext(name) {
-		case ".css", ".js", ".html", ".svg":
-			var compressed bytes.Buffer
-			writer := gzip.NewWriter(&compressed)
-			if _, err := writer.Write(body); err != nil {
-				return err
-			}
-			if err := writer.Close(); err != nil {
-				return err
-			}
-			if compressed.Len() < len(body) {
-				file.compressed = compressed.Bytes()
-				file.gzipTag = fmt.Sprintf("\"%x\"", sha256.Sum256(file.compressed))
-			}
+		file, err := prepareAsset(name, body)
+		if err != nil {
+			return err
+		}
+		if name == "index.html" {
+			return fmt.Errorf("public index.html conflicts with the dashboard template")
 		}
 		files["/"+name] = file
 		return nil
@@ -83,24 +110,6 @@ func staticAssets(assets fs.FS) (http.Handler, error) {
 		w.Header().Set("ETag", tag)
 		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
 	}), nil
-}
-
-// readAsset returns a file as served. index.html is assembled from partials.
-func readAsset(assets fs.FS, name string) ([]byte, error) {
-	if name != "index.html" {
-		return fs.ReadFile(assets, name)
-	}
-	patterns := []string{name}
-	if found, _ := fs.Glob(assets, "partials/*.html"); len(found) > 0 {
-		patterns = append(patterns, "partials/*.html")
-	}
-	page, err := template.ParseFS(assets, patterns...)
-	if err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	err = page.Execute(&out, nil)
-	return out.Bytes(), err
 }
 
 func acceptsGzip(header string) bool {

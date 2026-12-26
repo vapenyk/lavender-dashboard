@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" class="ui">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Overview · Lavender</title>
+  <link rel="icon" href="/fallback.svg" type="image/svg+xml">
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/ui/ui.css">
+  <link rel="stylesheet" href="/dashboard.css">
+  <link rel="stylesheet" href="/overview.css">
+  <link rel="stylesheet" href="/resources.css">
+  <link rel="stylesheet" href="/telemetry.css">
+  <script type="module" src="/dashboard.js"></script>
+</head>
+<body>
+  <a class="dashboard-skip ui-button" href="#dashboard-main">Skip to content</a>
+  <header class="dashboard-header">
+    <div class="dashboard-header-inner">
+      <a class="dashboard-brand" href="#overview" data-page="overview">
+        <img src="/fallback.svg" alt="" width="24" height="24">
+        <span data-dashboard-name>Lavender</span>
+      </a>
+      <nav class="dashboard-nav dashboard-nav--wide" aria-label="Main navigation">
+        {{template "navigation"}}
+      </nav>
+      <div class="dashboard-tools">
+        <button class="ui-button ui-button--quiet" type="button" popovertarget="connection-details" id="connection-toggle">
+          <span class="ui-status" id="connection-status" data-tone="warning" role="status">Connecting</span>
+        </button>
+        <button class="ui-button ui-button--quiet ui-button--icon" type="button" id="theme-toggle" aria-label="Theme: System. Switch to Light">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM8 20h8m-4-4v4"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <aside id="connection-details" class="ui-panel dashboard-connection" popover aria-label="Connection details">
+    <strong id="connection-host">Lavender</strong>
+    <dl>
+      <div><dt>Dashboard feed</dt><dd id="connection-feed">Connecting</dd></div>
+      <div><dt>Docker</dt><dd id="connection-docker">Connecting</dd></div>
+      <div><dt>Cloudflare</dt><dd id="connection-cloudflare">—</dd></div>
+      <div><dt>Link mode</dt><dd id="connection-mode">Auto</dd></div>
+    </dl>
+  </aside>
+
+  <main class="dashboard-main" id="dashboard-main" tabindex="-1">
+    <div class="dashboard-notice" id="live-notice" hidden>
+      Connection interrupted. Last update <span id="live-age"></span> ago.
+    </div>
+    <div class="dashboard-notice" id="host-notice" hidden>Host measurements are delayed. The last readings are still shown.</div>
+    <noscript><p class="dashboard-notice">Enable JavaScript to view live measurements and open dashboard sections.</p></noscript>
+    {{template "overview"}}
+    {{template "resources"}}
+    {{template "power"}}
+    {{template "sensors"}}
+  </main>
+  <nav class="dashboard-nav dashboard-nav--phone" aria-label="Main navigation">
+    {{template "navigation"}}
+  </nav>
+</body>
+</html>
+
+{{define "navigation"}}
+<a href="#overview" data-page="overview" aria-current="page">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>
+  <span>Overview</span>
+</a>
+<a href="#resources" data-page="resources">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v15h16M7 15l4-5 4 2 5-6"/></svg>
+  <span>Resources</span>
+</a>
+<a href="#power" data-page="power">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 3-8 11h6l-1 7 9-11h-7z"/></svg>
+  <span>Power</span>
+</a>
+<a href="#sensors" data-page="sensors">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+  <span>Sensors</span>
+</a>
+{{end}}

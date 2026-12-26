@@ -1,0 +1,47 @@
+{{define "power"}}
+<section id="power" class="telemetry" data-view hidden aria-labelledby="telemetry-power-title">
+  <header class="telemetry-heading">
+    <div>
+      <h1 id="telemetry-power-title">Power</h1>
+      <p class="ui-muted">Host input, batteries and independent power measurements.</p>
+    </div>
+    <p class="telemetry-freshness ui-muted" data-telemetry-freshness></p>
+  </header>
+  <dl class="telemetry-totals" data-power-totals hidden></dl>
+  <p class="telemetry-note ui-muted" data-power-note hidden></p>
+  <p class="telemetry-note" data-power-nut hidden></p>
+  <p class="telemetry-empty ui-muted" data-power-empty>Waiting for host power data…</p>
+  <div class="telemetry-stack" data-power-channels></div>
+  <details class="telemetry-unavailable" data-power-unavailable hidden>
+    <summary></summary>
+    <ul class="telemetry-rows" data-power-missing></ul>
+  </details>
+</section>
+{{end}}
+
+{{define "sensors"}}
+<section id="sensors" class="telemetry" data-view hidden aria-labelledby="telemetry-sensors-title">
+  <header class="telemetry-heading">
+    <div>
+      <h1 id="telemetry-sensors-title">Sensors</h1>
+      <p class="ui-muted">Current readings, limits and alarms from the host.</p>
+    </div>
+    <p class="telemetry-freshness ui-muted" data-telemetry-freshness></p>
+  </header>
+  <div class="telemetry-toolbar">
+    <div class="telemetry-search">
+      <label class="ui-sr-only" for="telemetry-sensor-search">Search sensors</label>
+      <input class="ui-input" id="telemetry-sensor-search" data-sensor-search type="search" placeholder="Search devices or channels" autocomplete="off">
+    </div>
+    <a class="ui-button" href="#power">Power readings</a>
+  </div>
+  <div class="telemetry-alerts" data-sensor-alerts hidden></div>
+  <section class="telemetry-summary" data-sensor-summary hidden aria-labelledby="telemetry-sensor-summary-title">
+    <h2 id="telemetry-sensor-summary-title">Ranges across devices</h2>
+    <dl class="telemetry-totals" data-sensor-ranges></dl>
+  </section>
+  <p class="telemetry-empty ui-muted" data-sensor-empty>Waiting for host sensor data…</p>
+  <p class="telemetry-search-count ui-muted" data-sensor-count hidden></p>
+  <div class="telemetry-stack" data-sensor-devices></div>
+</section>
+{{end}}

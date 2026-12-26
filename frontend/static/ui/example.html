@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lavender UI kit example</title>
+  <link rel="stylesheet" href="./ui.css">
+  <link rel="stylesheet" href="./example.css">
+  <script type="module" src="./example.js"></script>
+</head>
+<body class="ui">
+  <main>
+    <header class="example-stack">
+      <h1>Lavender UI kit</h1>
+      <p class="ui-muted">Native controls with light and dark palettes.</p>
+      <label>
+        Theme
+        <select id="theme" class="ui-input">
+          <option value="">System</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </label>
+    </header>
+
+    <ui-tabs id="demo-tabs" selected="overview">
+      <div data-tab-list aria-label="Example views">
+        <button type="button" data-tab="overview">Overview</button>
+        <button type="button" data-tab="settings">Settings</button>
+        <button type="button" data-tab="history" disabled>History</button>
+      </div>
+
+      <section class="ui-panel example-stack" data-panel="overview">
+        <h2>Overview</h2>
+        <div class="example-row">
+          <span class="ui-status" data-tone="good">Ready</span>
+          <span class="ui-badge" data-tone="warning">Preview</span>
+          <span class="ui-badge" data-tone="accent">New</span>
+        </div>
+        <div class="example-row">
+          <button class="ui-button ui-button--primary" type="button" data-open="demo-dialog">
+            Open dialog
+          </button>
+          <button class="ui-button" type="button" data-open="demo-sheet">Open sheet</button>
+          <button class="ui-button ui-button--quiet" id="show-settings" type="button">Go to settings</button>
+        </div>
+      </section>
+
+      <section class="ui-panel example-stack" data-panel="settings" hidden>
+        <h2>Settings</h2>
+        <label class="example-stack">
+          Display name
+          <input class="ui-input" placeholder="Lavender" autocomplete="nickname">
+        </label>
+        <label><input class="ui-input" type="checkbox"> Enable updates</label>
+        <p class="ui-muted">Switch tabs and return here to see the controls retain their state.</p>
+      </section>
+
+      <section class="ui-panel" data-panel="history" hidden>
+        <h2>History</h2>
+      </section>
+    </ui-tabs>
+    <p id="tab-feedback" role="status" class="ui-sr-only"></p>
+  </main>
+
+  <ui-dialog id="demo-dialog">
+    <dialog aria-labelledby="dialog-title">
+      <form class="example-stack" method="dialog">
+        <h2 id="dialog-title">Example dialog</h2>
+        <p>Escape, the backdrop, and the close button all dismiss this dialog.</p>
+        <div>
+          <button class="ui-button ui-button--primary" autofocus>Close</button>
+        </div>
+      </form>
+    </dialog>
+  </ui-dialog>
+
+  <ui-dialog id="demo-sheet" data-sheet>
+    <dialog aria-labelledby="sheet-title">
+      <div class="example-stack">
+        <div class="example-row">
+          <h2 id="sheet-title">Example sheet</h2>
+          <button class="ui-button ui-button--icon ui-button--quiet" type="button" data-close autofocus>
+            <span aria-hidden="true">×</span>
+            <span class="ui-sr-only">Close sheet</span>
+          </button>
+        </div>
+        <p>This opens from the right on wider screens and at the bottom on narrow screens.</p>
+      </div>
+    </dialog>
+  </ui-dialog>
+
+</body>
+</html>

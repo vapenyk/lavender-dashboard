@@ -1,0 +1,122 @@
+{{define "overview"}}
+<section id="overview" data-view aria-labelledby="overview-heading">
+  <header class="overview-heading">
+    <div>
+      <h1 id="overview-heading">Overview</h1>
+      <p class="ui-muted" data-overview-hardware></p>
+    </div>
+  </header>
+
+  <section class="overview-summary" aria-labelledby="overview-summary-heading">
+    <h2 id="overview-summary-heading" class="ui-sr-only">System summary</h2>
+    <div class="overview-metrics">
+      <div class="overview-metric">
+        <div class="overview-metric-heading"><h3>CPU</h3><strong data-overview-cpu>—</strong></div>
+        <progress aria-label="CPU usage" data-overview-cpu-bar max="100"></progress>
+        <p class="ui-muted" data-overview-temperature>—</p>
+      </div>
+      <div class="overview-metric">
+        <div class="overview-metric-heading"><h3>RAM</h3><strong data-overview-memory>—</strong></div>
+        <progress aria-label="RAM usage" data-overview-memory-bar max="100"></progress>
+        <p class="ui-muted" data-overview-memory-used>—</p>
+      </div>
+      <div class="overview-metric">
+        <div class="overview-metric-heading"><h3>Storage</h3><strong data-overview-disk>—</strong></div>
+        <progress aria-label="Storage usage" data-overview-disk-bar max="100"></progress>
+        <p class="ui-muted" data-overview-disk-used>—</p>
+      </div>
+    </div>
+    <div class="overview-summary-footer">
+      <div class="overview-system-facts">
+        <dl class="overview-facts">
+          <div><dt>Uptime</dt><dd data-overview-uptime>—</dd></div>
+          <div><dt>Services</dt><dd data-overview-services>—</dd></div>
+          <div data-overview-power-row hidden><dt>Power</dt><dd data-overview-power>—</dd></div>
+        </dl>
+        <dl class="overview-facts" data-overview-batteries hidden></dl>
+      </div>
+      <details class="overview-details">
+        <summary>System details</summary>
+        <dl class="overview-facts">
+          <div><dt>RAM available</dt><dd data-overview-memory-available>—</dd></div>
+          <div><dt>Storage available</dt><dd data-overview-disk-available>—</dd></div>
+          <div><dt>Swap used</dt><dd data-overview-swap>—</dd></div>
+          <div><dt>Load average</dt><dd data-overview-load>—</dd></div>
+          <div><dt>Top CPU</dt><dd data-overview-top-cpu>—</dd></div>
+          <div><dt>Top RAM</dt><dd data-overview-top-ram>—</dd></div>
+        </dl>
+      </details>
+    </div>
+  </section>
+
+  <section class="overview-launcher" aria-labelledby="overview-apps-heading">
+    <div class="overview-heading overview-launcher-heading">
+      <div class="overview-launcher-title">
+        <h2 id="overview-apps-heading">App launcher</h2>
+        <span class="ui-badge" data-overview-app-count hidden></span>
+      </div>
+      <div class="overview-managers" data-overview-managers hidden>
+        <label class="overview-field" data-overview-manager-choice hidden>
+          <span>Manager</span>
+          <select class="ui-input" data-overview-manager></select>
+        </label>
+        <a class="ui-button" data-overview-manager-open target="_blank" rel="noopener noreferrer" hidden></a>
+      </div>
+    </div>
+    <div class="overview-toolbar">
+      <label class="overview-field overview-search">
+        <span>Search</span>
+        <input class="ui-input" type="search" placeholder="Find an app or service" autocomplete="off" data-overview-search>
+      </label>
+      <label class="overview-field">
+        <span>Show</span>
+        <select class="ui-input" data-overview-scope>
+          <option value="apps">Apps</option>
+          <option value="all">All services</option>
+        </select>
+      </label>
+      <label class="overview-field">
+        <span>Access</span>
+        <select class="ui-input" data-overview-access>
+          <option value="auto">Auto</option>
+          <option value="lan">LAN</option>
+          <option value="tailscale">Tailscale</option>
+          <option value="public">Public</option>
+        </select>
+      </label>
+    </div>
+    <p class="overview-mode ui-muted" data-overview-mode></p>
+    <ul class="overview-apps" data-overview-apps></ul>
+    <p class="overview-empty ui-muted" data-overview-empty>Waiting for service data.</p>
+  </section>
+
+  <ui-dialog data-sheet>
+    <dialog class="overview-sheet" aria-labelledby="overview-app-heading">
+      <div class="overview-sheet-body">
+        <header class="overview-heading">
+          <div>
+            <h2 id="overview-app-heading" data-overview-sheet-name>App details</h2>
+            <p class="ui-muted" data-overview-sheet-identity hidden></p>
+          </div>
+          <button type="button" class="ui-button ui-button--quiet ui-button--icon overview-close" data-close aria-label="Close app details">×</button>
+        </header>
+        <dl class="overview-facts overview-sheet-facts">
+          <div><dt>Status</dt><dd><span class="ui-status" data-overview-sheet-status>—</span></dd></div>
+          <div><dt>CPU</dt><dd data-overview-sheet-cpu>—</dd></div>
+          <div><dt>RAM</dt><dd data-overview-sheet-memory>—</dd></div>
+          <div data-overview-sheet-connection-row hidden><dt>Connection</dt><dd data-overview-sheet-connection>—</dd></div>
+        </dl>
+        <div class="overview-sheet-actions">
+          <a class="ui-button ui-button--primary" data-overview-sheet-open target="_blank" rel="noopener noreferrer" hidden></a>
+          <button type="button" class="ui-button ui-button--quiet" data-overview-sheet-history disabled>View history</button>
+        </div>
+        <section class="overview-sheet-links" aria-labelledby="overview-links-heading">
+          <h3 id="overview-links-heading">Links</h3>
+          <ul data-overview-sheet-links></ul>
+          <p class="ui-muted" data-overview-sheet-unavailable hidden></p>
+        </section>
+      </div>
+    </dialog>
+  </ui-dialog>
+</section>
+{{end}}
