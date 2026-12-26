@@ -71,6 +71,12 @@ function factFields(list, facts) {
   }));
 }
 
+const rowControl = [
+  "a[href]", "area[href]", "button", "input", "select", "textarea", "label", "summary", "audio[controls]", "video[controls]",
+  "[tabindex]", "[contenteditable]:not([contenteditable='false'])",
+  "[role='button']", "[role='link']", "[role='checkbox']", "[role='radio']", "[role='switch']",
+].join(", ");
+
 function createRow(id, panelId, toggle) {
   const tr = document.createElement("tr");
   tr.className = "ui-resources-row";
@@ -80,7 +86,16 @@ function createRow(id, panelId, toggle) {
   button.type = "button";
   button.className = "ui-resources-container";
   button.setAttribute("aria-expanded", "false");
-  button.addEventListener("click", () => toggle(id));
+  tr.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const selection = window.getSelection();
+    if (event.detail && selection && !selection.isCollapsed && selection.containsNode(tr, true)) return;
+    if (!button.contains(event.target)) {
+      if (tr.contains(event.target.closest(rowControl))) return;
+      button.focus({ preventScroll: true });
+    }
+    toggle(id);
+  });
   const caret = document.createElementNS(svgNamespace, "svg");
   caret.setAttribute("class", "ui-icon ui-resources-caret");
   caret.setAttribute("viewBox", "0 0 16 16");
@@ -472,7 +487,11 @@ export function mountResources(root) {
     const view = views.get(id);
     pending = null;
     if (view === selected) closePanel(true);
-    else if (view) showPanel(view);
+    else if (view) {
+      const switching = selected !== null;
+      showPanel(view);
+      if (switching) view.button.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    }
   }
 
   function summarize(metrics, hostStale) {

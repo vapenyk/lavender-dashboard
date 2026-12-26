@@ -27,6 +27,9 @@
   --ui-section-title: 1rem;
   --ui-panel-inset: 1rem;
   --ui-overlay-shadow: 0 4px 12px rgb(0 0 0 / 12%), 0 20px 44px rgb(0 0 0 / 16%);
+  --ui-popup-radius: 8px;
+  --ui-popup-shadow: 0 10px 15px -3px rgb(0 0 0 / .10), 0 4px 6px -4px rgb(0 0 0 / .10),
+    0 0 0 1px color-mix(in srgb, var(--ui-text) 10%, transparent);
 
   background-color: var(--ui-canvas);
   color: var(--ui-text);
@@ -180,6 +183,95 @@
 
 .ui :where(.ui-panel) {
   padding: var(--ui-panel-inset);
+}
+
+.ui :where(.ui-popup) {
+  border: 1px solid transparent;
+  border-radius: var(--ui-popup-radius);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  box-shadow: var(--ui-popup-shadow);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@media (forced-colors: active) {
+  .ui :where(.ui-popup) { border-color: CanvasText; }
+  .ui :where(.ui-popup):focus-visible { outline-color: Highlight; }
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) and (position-area: block-end span-all) and (position-try-fallbacks: flip-block) and (min-inline-size: anchor-size(width)) {
+  .ui :where(select.ui-input:not([multiple], [size])) {
+    appearance: base-select;
+
+    &::picker(select) {
+      appearance: base-select;
+      box-sizing: border-box;
+      position-area: block-end span-all;
+      position-try-fallbacks: flip-block;
+      position-try-order: normal;
+      justify-self: anchor-center;
+      margin: 8px;
+      inline-size: min(224px, calc(100% - 16px));
+      min-inline-size: min(anchor-size(width), calc(100% - 16px));
+      max-inline-size: calc(100% - 16px);
+      max-block-size: max(0px, calc(100% - 16px));
+      padding: 4px;
+      border: 1px solid transparent;
+      border-radius: var(--ui-popup-radius);
+      background: var(--ui-surface);
+      color: var(--ui-text);
+      box-shadow: var(--ui-popup-shadow);
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      &::picker(select) {
+        opacity: 1;
+        transition: opacity 120ms cubic-bezier(.23, 1, .32, 1);
+
+        @starting-style { opacity: 0; }
+      }
+    }
+
+    option {
+      display: flex;
+      align-items: center;
+      min-block-size: 32px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+      overflow-wrap: anywhere;
+    }
+
+    option:checked {
+      background-color: var(--ui-accent-soft);
+      color: var(--ui-text);
+    }
+
+    option:focus-visible {
+      outline: 2px solid var(--ui-focus);
+      outline-offset: -2px;
+    }
+
+    option:disabled {
+      color: var(--ui-muted);
+      opacity: 0.65;
+    }
+
+    @media (hover: hover) {
+      option:enabled:hover { background-color: var(--ui-subtle); }
+    }
+
+    @media (forced-colors: active) {
+      &::picker(select) { border-color: CanvasText; }
+      option:checked { border: 1px solid Highlight; }
+      option:focus-visible { outline-color: Highlight; }
+      option:disabled { color: GrayText; opacity: 1; }
+    }
+  }
 }
 
 .ui :where(.ui-page-heading, .ui-section-heading, .ui-toolbar, .ui-button-row) {

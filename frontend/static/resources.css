@@ -88,11 +88,13 @@
   cursor: pointer;
 }
 
-.ui-resources-row:has([aria-expanded="true"]) { background: var(--ui-accent-soft); }
 .ui-resources-container:focus-visible { outline-offset: -2px; }
 
 @media (hover: hover) {
-  .ui-resources-container[aria-expanded="false"]:hover { background: var(--ui-subtle); }
+  .ui-resources-row:hover {
+    background: var(--ui-subtle);
+    cursor: pointer;
+  }
 }
 
 .ui-resources .ui-resources-caret {
@@ -127,7 +129,6 @@
 
 .ui-resources-details > td {
   padding: var(--resources-inset);
-  background: var(--ui-canvas);
 }
 
 .ui-resources-hardware-grid,
@@ -215,6 +216,10 @@
   .ui-resources-container,
   .ui-resources-table :is(th, td),
   .ui-resources-cores :is(th, td) { padding-inline: 0.375rem; }
+}
+
+@container resources (max-width: 22rem) {
+  .ui-resources-name-col { inline-size: 45%; }
 }
 
 @media (pointer: coarse) {

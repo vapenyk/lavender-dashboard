@@ -101,16 +101,40 @@ body {
 
 .dashboard-connection {
   position: fixed;
-  inset-block: calc(var(--dashboard-chrome-height, var(--dashboard-header-height)) + .25rem) auto;
-  inset-inline: auto max(.75rem, calc((100% - var(--dashboard-width)) / 2 + 2rem));
-  inline-size: min(19rem, calc(100% - 1.5rem));
+  inset: calc(var(--dashboard-chrome-height, var(--dashboard-header-height)) + 8px) 8px auto auto;
+  width: 19rem;
+  max-width: calc(100% - 16px);
+  max-height: calc(100dvh - 16px);
   margin: 0;
-  padding: .875rem;
-  background: var(--ui-surface);
-  color: var(--ui-text);
-  box-shadow: 0 .5rem 1.25rem #0002;
+  padding: 16px;
+  overflow-wrap: anywhere;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-connection {
+    --connection-enter-offset: -8px;
+  }
+
+  .dashboard-connection[data-side="above"] { --connection-enter-offset: 8px; }
+
+  .dashboard-connection:popover-open {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+    transition:
+      opacity 120ms cubic-bezier(.23, 1, .32, 1),
+      scale 260ms cubic-bezier(.23, 1, .32, 1),
+      translate 260ms cubic-bezier(.23, 1, .32, 1);
+
+    @starting-style {
+      opacity: 0;
+      scale: .94;
+      translate: 0 var(--connection-enter-offset);
+    }
+  }
+}
+
+.dashboard-connection:focus-visible { outline-offset: -3px; }
 .dashboard-connection dl { margin: .625rem 0 0; }
 .dashboard-connection > p { margin-block-start: .5rem; }
 

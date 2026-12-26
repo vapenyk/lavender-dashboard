@@ -13,6 +13,8 @@ const links = document.querySelectorAll('.dashboard-nav [data-page]');
 const dashboardNames = document.querySelectorAll('[data-dashboard-name]');
 const themeButton = document.getElementById('theme-toggle');
 const themeIcon = themeButton.querySelector('use');
+const connectionToggle = document.getElementById('connection-toggle');
+const connectionDetails = document.getElementById('connection-details');
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 const labels = { lan: 'LAN', tailscale: 'Tailscale', public: 'Public' };
 const themeNames = { system: 'System', light: 'Light', dark: 'Dark' };
@@ -87,6 +89,34 @@ let ignoreDockClickUntil = 0;
 
 function setText(element, text) {
   if (element.textContent !== text) element.textContent = text;
+}
+
+function positionConnectionDetails() {
+  if (!connectionDetails.matches(':popover-open')) return;
+
+  const gap = 8;
+  const viewport = window.visualViewport;
+  const left = viewport?.offsetLeft ?? 0;
+  const top = viewport?.offsetTop ?? 0;
+  const width = viewport?.width ?? document.documentElement.clientWidth;
+  const height = viewport?.height ?? document.documentElement.clientHeight;
+  const trigger = connectionToggle.getBoundingClientRect();
+  connectionDetails.style.maxWidth = `${Math.max(0, width - 2 * gap)}px`;
+  const panelWidth = connectionDetails.offsetWidth;
+  const fullHeight = connectionDetails.scrollHeight + connectionDetails.offsetHeight - connectionDetails.clientHeight;
+  const below = Math.max(0, top + height - trigger.bottom - 2 * gap);
+  const above = Math.max(0, trigger.top - top - 2 * gap);
+  const placeAbove = fullHeight > below && above > below;
+  const maxHeight = Math.max(0, Math.min(placeAbove ? above : below, height - 2 * gap));
+  const panelHeight = Math.min(fullHeight, maxHeight);
+  const edge = getComputedStyle(connectionToggle).direction === 'rtl' ? trigger.left : trigger.right - panelWidth;
+  const x = Math.max(left + gap, Math.min(edge, left + width - gap - panelWidth));
+  const anchorY = placeAbove ? trigger.top - gap - panelHeight : trigger.bottom + gap;
+  const y = Math.max(top + gap, Math.min(anchorY, top + height - gap - panelHeight));
+  connectionDetails.style.inset = `${y}px auto auto ${x}px`;
+  connectionDetails.style.maxHeight = `${maxHeight}px`;
+  connectionDetails.style.transformOrigin = `${(trigger.left + trigger.right) / 2 - x}px ${placeAbove ? 'bottom' : 'top'}`;
+  connectionDetails.dataset.side = placeAbove ? 'above' : 'below';
 }
 
 function render() {
@@ -198,8 +228,27 @@ selectPage(routeFromLocation());
 
 themeButton.addEventListener('click', () => setPreference('theme', themeNext[preferences.theme]));
 retryConnection.addEventListener('click', () => {
-  document.getElementById('connection-toggle').focus({ preventScroll: true });
+  connectionToggle.focus({ preventScroll: true });
   feed.retry();
+});
+connectionDetails.addEventListener('toggle', positionConnectionDetails);
+connectionDetails.addEventListener('focus', positionConnectionDetails);
+window.addEventListener('resize', positionConnectionDetails);
+window.addEventListener('scroll', positionConnectionDetails, { passive: true });
+window.visualViewport?.addEventListener('resize', positionConnectionDetails);
+window.visualViewport?.addEventListener('scroll', positionConnectionDetails);
+document.addEventListener('focusin', event => {
+  if (event.target !== connectionToggle && !connectionDetails.contains(event.target) && connectionDetails.matches(':popover-open')) {
+    connectionDetails.hidePopover();
+  }
+});
+connectionDetails.addEventListener('keydown', event => {
+  if (event.key !== 'Tab') return;
+  requestAnimationFrame(() => {
+    if (!connectionDetails.contains(document.activeElement) && connectionDetails.matches(':popover-open')) {
+      connectionDetails.hidePopover();
+    }
+  });
 });
 systemTheme.addEventListener('change', queueRender);
 history.scrollRestoration = 'manual';
@@ -231,11 +280,16 @@ dock.addEventListener('touchstart', event => {
 const chromeSize = new ResizeObserver(entries => {
   for (const { target } of entries) {
     const property = target === dock ? '--dashboard-dock-height' : '--dashboard-chrome-height';
-    document.documentElement.style.setProperty(property, `${target.offsetHeight}px`);
+    if (target === dock || target === header) {
+      document.documentElement.style.setProperty(property, `${target.offsetHeight}px`);
+    }
   }
+  positionConnectionDetails();
 });
 chromeSize.observe(dock);
 chromeSize.observe(header);
+chromeSize.observe(connectionToggle);
+chromeSize.observe(connectionDetails);
 dock.addEventListener('touchcancel', () => { dockSwipeStart = null; }, { passive: true });
 dock.addEventListener('touchend', event => {
   const start = dockSwipeStart;

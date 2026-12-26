@@ -1,4 +1,5 @@
 let nextId = 0;
+const enabledTab = "button[data-tab]:not(:disabled, [aria-disabled='true'])";
 
 function ensureId(element, kind) {
   if (element.id) return element.id;
@@ -29,7 +30,7 @@ export class UiTabs extends HTMLElement {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["data-tab", "data-panel", "data-tab-list", "disabled"],
+      attributeFilter: ["data-tab", "data-panel", "data-tab-list", "disabled", "aria-disabled"],
     });
   }
 
@@ -73,7 +74,7 @@ export class UiTabs extends HTMLElement {
   #update(request) {
     const tabs = this.#owned("button[data-tab]");
     const panels = this.#owned("[data-panel]");
-    const available = tabs.filter((tab) => !tab.matches(":disabled"));
+    const available = tabs.filter((tab) => tab.matches(enabledTab));
     const initial = this.getAttribute("selected")
       ?? tabs.find((tab) => tab.hasAttribute("selected"))?.dataset.tab;
     const preferred = request?.value ?? this.#value ?? initial;
@@ -131,14 +132,19 @@ export class UiTabs extends HTMLElement {
 
   #onClick(event) {
     const tab = this.#eventTab(event);
-    if (tab && !event.defaultPrevented) this.select(tab.dataset.tab, { focus: true });
+    if (!tab || event.defaultPrevented) return;
+    if (!tab.matches(enabledTab)) {
+      event.preventDefault();
+      return;
+    }
+    this.select(tab.dataset.tab, { focus: true });
   }
 
   #onKeydown(event) {
     const tab = this.#eventTab(event);
     if (!tab || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
 
-    const tabs = this.#owned("button[data-tab]:not(:disabled)");
+    const tabs = this.#owned(enabledTab);
     const index = tabs.indexOf(tab);
     if (index === -1) return;
 
