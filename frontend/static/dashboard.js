@@ -8,18 +8,15 @@ const pages = ['overview', 'resources', 'power', 'sensors'];
 const elements = Object.fromEntries(pages.map(page => [page, document.getElementById(page)]));
 const main = document.getElementById('dashboard-main');
 const dock = document.querySelector('.dashboard-nav--phone');
+const header = document.querySelector('.dashboard-header');
 const links = document.querySelectorAll('.dashboard-nav [data-page]');
 const dashboardNames = document.querySelectorAll('[data-dashboard-name]');
 const themeButton = document.getElementById('theme-toggle');
+const themeIcon = themeButton.querySelector('use');
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 const labels = { lan: 'LAN', tailscale: 'Tailscale', public: 'Public' };
 const themeNames = { system: 'System', light: 'Light', dark: 'Dark' };
 const themeNext = { system: 'light', light: 'dark', dark: 'system' };
-const themeGlyphs = {
-  system: 'M4 5h16v11H4zM8 20h8m-4-4v4',
-  light: 'M12 3v2m0 14v2M3 12h2m14 0h2M5.64 5.64l1.42 1.42m9.88 9.88 1.42 1.42m0-12.72-1.42 1.42m-9.88 9.88-1.42 1.42M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
-  dark: 'M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z',
-};
 const preferenceKeys = {
   accessMode: 'lavender-mode',
   appScope: 'lavender-app-scope',
@@ -67,7 +64,7 @@ function applyTheme() {
   const next = themeNames[themeNext[mode]];
   if (mode === 'system') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = mode;
-  themeButton.querySelector('path').setAttribute('d', themeGlyphs[mode]);
+  themeIcon.setAttribute('href', `/ui/icons.svg#theme-${mode}`);
   const label = `Theme: ${themeNames[mode]}. Switch to ${next}`;
   themeButton.title = label;
   themeButton.setAttribute('aria-label', label);
@@ -77,7 +74,10 @@ const connection = Object.fromEntries(
   ['status', 'host', 'feed', 'docker', 'cloudflare', 'mode'].map(name => [name, document.getElementById(`connection-${name}`)]),
 );
 const liveNotice = document.getElementById('live-notice');
-const liveAge = document.getElementById('live-age');
+const liveMessage = document.getElementById('live-message');
+const retryConnection = document.getElementById('retry-connection');
+const connectionAnnouncement = document.getElementById('connection-announcement');
+const dockerHelp = document.getElementById('docker-help');
 const hostNotice = document.getElementById('host-notice');
 const positions = new Map();
 let activePage;
@@ -90,10 +90,10 @@ function setText(element, text) {
 }
 
 function render() {
-  const state = readFeed();
-  const { snapshot, now, lastUpdate, live, hasData } = state;
+  const state = feed.read();
+  const { snapshot, now, lastUpdate, live, hasData, unavailable } = state;
   const name = snapshot.name || 'Lavender';
-  const feedLabel = live ? 'Connected' : hasData ? 'Reconnecting' : 'Connecting';
+  const feedLabel = live ? 'Connected' : hasData ? 'Reconnecting' : unavailable ? 'Unavailable' : 'Connecting';
   const title = activePage[0].toUpperCase() + activePage.slice(1);
   const cloudflare = snapshot.cloudflare === 'connected' && snapshot.cloudflareSource
     ? `Connected · ${snapshot.cloudflareSource}` : statusText(snapshot.cloudflare);
@@ -101,18 +101,25 @@ function render() {
 
   setText(document.querySelector('title'), `${title} · ${name}`);
   dashboardNames.forEach(element => setText(element, name));
-  setText(connection.status, live && snapshot.docker === 'unavailable' ? 'Docker unavailable' : feedLabel);
+  const status = live && snapshot.docker === 'unavailable' ? 'Docker unavailable' : feedLabel;
+  setText(connection.status, status);
+  setText(connectionAnnouncement, status === 'Connecting' ? '' : status);
   connection.status.dataset.tone = live && snapshot.docker !== 'unavailable' ? 'good' : 'warning';
   setText(connection.host, snapshot.hardware?.model || name);
   setText(connection.feed, feedLabel);
   setText(connection.docker, statusText(snapshot.docker));
+  dockerHelp.hidden = snapshot.docker !== 'unavailable';
   setText(connection.cloudflare, cloudflare);
   const mode = hasData ? effectiveAccessMode(snapshot, preferences.accessMode) : preferences.accessMode;
   setText(connection.mode, labels[mode] || 'Auto');
 
-  liveNotice.hidden = !lastUpdate || live;
+  liveNotice.hidden = live || (!lastUpdate && !unavailable);
+  retryConnection.disabled = !navigator.onLine;
   if (!liveNotice.hidden) {
-    setText(liveAge, `${Math.max(0, Math.floor((now - lastUpdate) / 1000))}s`);
+    const age = Math.max(0, Math.floor((now - lastUpdate) / 1000));
+    setText(liveMessage, lastUpdate ? `Connection interrupted. Last update ${age}s ago.` :
+      navigator.onLine ? 'Unable to connect to Lavender. Check that the dashboard is running, then retry.' :
+        'You are offline. Reconnect to your network to load the dashboard.');
   }
   const lastHostUpdate = Date.parse(snapshot.hostUpdatedAt);
   hostNotice.hidden = !live || !Number.isFinite(lastHostUpdate) || lastHostUpdate <= 0 || now - lastHostUpdate < 15_000;
@@ -136,9 +143,15 @@ function queueRender() {
   });
 }
 
-function selectPage(page, { focus = false, restore = false } = {}) {
+function selectPage(page, { focus = false, restore = false, returnTo } = {}) {
   if (activePage === page) return;
-  if (activePage) positions.set(activePage, window.scrollY);
+  if (activePage) {
+    const previousFocus = returnTo || document.activeElement;
+    positions.set(activePage, {
+      scroll: window.scrollY,
+      focus: elements[activePage].contains(previousFocus) ? previousFocus : null,
+    });
+  }
   if (activePage === 'overview') overview.leave();
   if (activePage === 'resources') resources.leave();
   activePage = page;
@@ -148,18 +161,20 @@ function selectPage(page, { focus = false, restore = false } = {}) {
     else link.removeAttribute('aria-current');
   });
   render();
-  window.scrollTo(0, restore ? positions.get(page) || 0 : 0);
-  if (focus) {
+  const saved = restore ? positions.get(page) : null;
+  window.scrollTo(0, saved?.scroll || 0);
+  if (focus || restore) {
     const heading = elements[page].querySelector('h1, h2') || main;
     heading.tabIndex = -1;
-    heading.focus({ preventScroll: true });
+    const target = saved?.focus?.isConnected && saved.focus.getClientRects().length ? saved.focus : heading;
+    target.focus({ preventScroll: true });
   }
 }
 
-function navigate(page, focus = true) {
+function navigate(page, { focus = true, returnTo } = {}) {
   if (page === activePage) return;
   history.pushState(null, '', `#${page}`);
-  selectPage(page, { focus });
+  selectPage(page, { focus, returnTo });
 }
 
 function routeFromLocation() {
@@ -171,17 +186,21 @@ const resources = mountResources(elements.resources);
 const overview = mountOverview(elements.overview, {
   getPreferences: () => preferences,
   setPreference,
-  openResource(id) {
-    navigate('resources', false);
+  openResource(id, returnTo) {
+    navigate('resources', { focus: false, returnTo });
     resources.open(id);
   },
 });
 const telemetry = mountTelemetry(elements.power, elements.sensors);
-const readFeed = watchDashboard(queueRender);
+const feed = watchDashboard(queueRender);
 applyTheme();
 selectPage(routeFromLocation());
 
 themeButton.addEventListener('click', () => setPreference('theme', themeNext[preferences.theme]));
+retryConnection.addEventListener('click', () => {
+  document.getElementById('connection-toggle').focus({ preventScroll: true });
+  feed.retry();
+});
 systemTheme.addEventListener('change', queueRender);
 history.scrollRestoration = 'manual';
 const restoreRoute = () => selectPage(routeFromLocation(), { restore: true });
@@ -208,6 +227,15 @@ dock.addEventListener('touchstart', event => {
   ignoreDockClickUntil = 0;
   dockSwipeStart = event.touches.length === 1 ? event.touches[0] : null;
 }, { passive: true });
+
+const chromeSize = new ResizeObserver(entries => {
+  for (const { target } of entries) {
+    const property = target === dock ? '--dashboard-dock-height' : '--dashboard-chrome-height';
+    document.documentElement.style.setProperty(property, `${target.offsetHeight}px`);
+  }
+});
+chromeSize.observe(dock);
+chromeSize.observe(header);
 dock.addEventListener('touchcancel', () => { dockSwipeStart = null; }, { passive: true });
 dock.addEventListener('touchend', event => {
   const start = dockSwipeStart;

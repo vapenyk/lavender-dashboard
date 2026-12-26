@@ -1,5 +1,6 @@
 const missing = "—";
 const staleAfter = 15_000;
+const svgNamespace = "http://www.w3.org/2000/svg";
 const integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
 const decimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 const loadFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -80,9 +81,17 @@ function createRow(id, panelId, toggle) {
   button.className = "ui-resources-container";
   button.setAttribute("aria-expanded", "false");
   button.addEventListener("click", () => toggle(id));
-  const caret = document.createElement("span");
-  caret.className = "ui-resources-caret";
+  const caret = document.createElementNS(svgNamespace, "svg");
+  caret.setAttribute("class", "ui-icon ui-resources-caret");
+  caret.setAttribute("viewBox", "0 0 16 16");
   caret.setAttribute("aria-hidden", "true");
+  caret.setAttribute("focusable", "false");
+  for (const direction of ["right", "down"]) {
+    const icon = document.createElementNS(svgNamespace, "use");
+    icon.setAttribute("href", `/ui/icons.svg#chevron-${direction}`);
+    icon.setAttribute("class", `ui-resources-caret-${direction}`);
+    caret.append(icon);
+  }
   const icon = document.createElement("img");
   icon.alt = "";
   icon.className = "ui-resources-icon";
@@ -92,7 +101,7 @@ function createRow(id, panelId, toggle) {
   const name = document.createElement("span");
   name.className = "ui-resources-name";
   const meta = document.createElement("small");
-  meta.className = "ui-resources-row-meta";
+  meta.className = "ui-meta";
   name.append(meta);
   const label = document.createTextNode("");
   name.prepend(label);
@@ -102,19 +111,29 @@ function createRow(id, panelId, toggle) {
   const stateCell = tr.insertCell();
   const state = document.createElement("span");
   const freshness = document.createElement("small");
-  state.className = "ui-resources-state";
-  freshness.className = "ui-resources-freshness";
+  state.className = "ui-status";
+  freshness.className = "ui-meta ui-resources-freshness";
   stateCell.append(state, freshness);
   const cells = [];
-  for (let index = 0; index < 5; index += 1) {
+  for (const classes of ["ui-resources-cpu", "", "ui-resources-wide ui-resources-network", "ui-resources-wide ui-resources-disk", "ui-resources-wide"]) {
     const cell = tr.insertCell();
-    cell.className = index > 1 ? "ui-resources-number ui-resources-wide" : "ui-resources-number";
+    cell.className = "ui-resources-number";
+    if (classes) cell.className += ` ${classes}`;
     cells.push(cell);
   }
   const ramUsed = document.createElement("span");
   const ramLimit = document.createElement("span");
-  ramLimit.className = "ui-resources-ram-limit";
+  ramLimit.className = "ui-resources-desktop";
   cells[1].append(ramUsed, ramLimit);
+
+  const throughput = [cells[2], cells[3]].map((cell) => {
+    const pair = document.createElement("span");
+    const total = document.createElement("span");
+    pair.className = "ui-resources-desktop";
+    total.className = "ui-resources-mobile";
+    cell.append(pair, total);
+    return { pair, total };
+  });
 
   const details = document.createElement("tr");
   details.className = "ui-resources-details";
@@ -123,14 +142,15 @@ function createRow(id, panelId, toggle) {
   const detailCell = details.insertCell();
   detailCell.colSpan = 7;
   const facts = document.createElement("dl");
-  facts.className = "ui-resources-facts ui-resources-detail-facts";
+  facts.className = "ui-facts ui-resources-detail-facts";
   const detailValues = factFields(facts, [
     ["containerName", "Container"], ["project", "Project"], ["service", "Service"], ["image", "Image"],
-    ["ram", "RAM used / limit"], ["network", "Network RX / TX"], ["disk", "Disk read / write"], ["pids", "PIDs"], ["sampleTime", "Last sample"],
+    ["cpu", "CPU"], ["ram", "RAM used / limit"], ["network", "Network RX / TX"], ["disk", "Disk read / write"],
+    ["pids", "PIDs"], ["sampleTime", "Last sample"],
     ["source", "Sample source"],
   ]);
   detailCell.append(facts);
-  return { id, tr, details, detailCell, button, cells, ramUsed, ramLimit, label, meta, icon, state, freshness, detailValues, sample: null };
+  return { id, tr, details, detailCell, button, cells, ramUsed, ramLimit, throughput, label, meta, icon, state, freshness, detailValues, sample: null };
 }
 
 function updateRow(view, row, now, live, dark) {
@@ -154,24 +174,28 @@ function updateRow(view, row, now, live, dark) {
     else view.icon.removeAttribute("src");
   }
   text(view.state, firstLetter(row.state));
-  view.state.dataset.state = row.state || "";
+  view.state.dataset.tone = row.state === "running" ? "good" : "";
   view.tr.toggleAttribute("data-stale", stale);
   view.details.toggleAttribute("data-stale", stale);
   text(view.freshness, stale ? "Stale" : "");
   view.freshness.hidden = !stale;
+  const cpu = percent(sample?.cpuPercent);
   const ram = pair(sample?.memoryUsageBytes, sample?.memoryLimitBytes || undefined, bytes);
   const network = pair(sample?.networkRxBytesPerSecond, sample?.networkTxBytesPerSecond, rate);
   const disk = pair(sample?.blockReadBytesPerSecond, sample?.blockWriteBytesPerSecond, rate);
   const pids = count(sample?.pids);
-  const [cpuCell, , networkCell, diskCell, pidCell] = view.cells;
-  text(cpuCell, percent(sample?.cpuPercent));
+  const [cpuCell, , , , pidCell] = view.cells;
+  const [networkUsage, diskUsage] = view.throughput;
+  text(cpuCell, cpu);
   text(view.ramUsed, bytes(sample?.memoryUsageBytes));
   text(view.ramLimit, sample?.memoryLimitBytes > 0 ? ` / ${bytes(sample.memoryLimitBytes)}` : "");
-  text(networkCell, network);
-  text(diskCell, disk);
+  text(networkUsage.pair, network);
+  text(networkUsage.total, rate(sortValue.network(sample)));
+  text(diskUsage.pair, disk);
+  text(diskUsage.total, rate(sortValue.disk(sample)));
   text(pidCell, pids);
   const sampleLabel = Number.isFinite(sampleTime) ? sampleTimeFormat.format(sampleTime) : missing;
-  const details = { ...row, ram, network, disk, pids, sampleTime: stale ? `${sampleLabel} (stale)` : sampleLabel, source: sample?.source };
+  const details = { ...row, cpu, ram, network, disk, pids, sampleTime: stale ? `${sampleLabel} (stale)` : sampleLabel, source: sample?.source };
   for (const [key, node] of view.detailValues) text(node, details[key] || missing);
   view.search = [row.id, name, row.project, row.service, row.containerName, row.image, row.state]
     .filter(Boolean).join(" ").toLocaleLowerCase();
@@ -201,14 +225,17 @@ function mountHardware(root) {
   const batteriesSection = root.querySelector("[data-hardware-batteries]");
   const batteryList = batteriesSection.querySelector("dl");
   const graphicsSection = root.querySelector("[data-hardware-gpus]");
-  const graphicsGrid = graphicsSection.querySelector("div");
+  const graphicsGrid = graphicsSection.querySelector("[data-hardware-gpu-list]");
   const cores = new Map();
   const batteries = new Map();
   const graphics = new Map();
 
   return function renderHardware(snapshot, state, stale) {
     status.hidden = state.hasData && !stale;
-    text(status, state.hasData ? "Hardware readings are stale. Showing last received values." : "Waiting for hardware data…");
+    status.classList.toggle("ui-notice", state.hasData);
+    status.classList.toggle("ui-resources-message", state.hasData);
+    status.classList.toggle("ui-empty", !state.hasData);
+    text(status, status.hidden ? "" : state.hasData ? "Hardware readings are stale. Showing last received values." : "Waiting for hardware data…");
     content.hidden = !state.hasData;
     if (!state.hasData) return;
 
@@ -265,14 +292,17 @@ function mountHardware(root) {
 
     updateCollection(graphics, snapshot.gpus ?? [], (gpu) => gpu.id, () => {
       const node = document.createElement("section");
+      const heading = document.createElement("header");
+      heading.className = "ui-section-heading";
       const label = document.createElement("h3");
+      heading.append(label);
       const facts = document.createElement("dl");
-      facts.className = "ui-resources-facts";
+      facts.className = "ui-facts";
       const values = factFields(facts, [
         ["driver", "Driver"], ["pci", "PCI address"], ["usage", "Usage"], ["temperature", "Temperature"],
         ["memory", "VRAM used / total"], ["frequency", "Current / maximum frequency"], ["power", "Power"],
       ]);
-      node.append(label, facts);
+      node.append(heading, facts);
       graphicsGrid.append(node);
       return { node, label, values };
     }, (view, gpu) => {
@@ -297,7 +327,9 @@ export function mountResources(root) {
   const resort = section.querySelector("[data-resource-resort]");
   const rows = section.querySelector("[data-resource-rows]");
   const table = rows.closest("table");
+  const pidsColumn = table.querySelector("[data-resource-pids]");
   const empty = section.querySelector("[data-resources-empty]");
+  const resultCount = section.querySelector("[data-resources-count]");
   const connection = section.querySelector("[data-resources-connection]");
   const summary = fieldsByKey(section, "data-summary");
   const columns = fieldsByKey(section, "data-resource-column");
@@ -326,7 +358,8 @@ export function mountResources(root) {
     }
     table.hidden = matches === 0;
     empty.hidden = matches > 0;
-    text(empty, !hasData ? "Waiting for resource data…" : views.size ? "No containers match your filter." : "No containers found.");
+    text(empty, empty.hidden ? "" : !hasData ? "Waiting for resource data…" : views.size ? "No containers match your filter." : "No containers found.");
+    text(resultCount, search && matches ? `${count(matches)} ${matches === 1 ? "container matches" : "containers match"}.` : "");
     resort.disabled = sort.disabled = views.size === 0;
   }
 
@@ -355,6 +388,7 @@ export function mountResources(root) {
   function applySort() {
     const focus = document.activeElement;
     sortKey = sort.value;
+    table.dataset.sort = sortKey;
     for (const [key, column] of columns) {
       if (key === sortKey) column.setAttribute("aria-sort", sortKey === "name" ? "ascending" : "descending");
       else column.removeAttribute("aria-sort");
@@ -365,8 +399,7 @@ export function mountResources(root) {
 
   function setColumnSpan() {
     if (!selected) return;
-    const networkHeader = columns.get("network");
-    selected.detailCell.colSpan = getComputedStyle(networkHeader).display === "none" ? 4 : 7;
+    selected.detailCell.colSpan = getComputedStyle(pidsColumn).display === "none" ? 4 : 7;
   }
 
   function closePanel(restoreFocus = false) {
@@ -388,6 +421,7 @@ export function mountResources(root) {
     historyOpening = opening;
     if (!history) {
       const loading = document.createElement("p");
+      loading.className = "ui-notice";
       loading.setAttribute("role", "status");
       loading.textContent = "Loading history…";
       historyRoot.replaceChildren(loading);
@@ -513,6 +547,7 @@ export function mountResources(root) {
       for (const view of added.sort(compare)) rows.append(view.tr, view.details);
 
       connection.hidden = !hasData || state.live;
+      text(connection, connection.hidden ? "" : "Live updates interrupted. Showing last received values.");
       applyFilter();
       summarize(snapshot?.metrics ?? {}, hostStale);
       renderHardware(snapshot ?? {}, state, hostStale);

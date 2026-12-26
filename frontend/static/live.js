@@ -8,6 +8,7 @@ export function watchDashboard(render) {
   let streamActivity = 0;
   let streamValid = false;
   let lastUpdate = 0;
+  let initialFailure = false;
 
   const eligible = () => !document.hidden && navigator.onLine;
 
@@ -16,6 +17,7 @@ export function watchDashboard(render) {
     return {
       snapshot, hasData, now, lastUpdate,
       live: streamValid && now - streamActivity < staleAfter,
+      unavailable: !hasData && (initialFailure || !navigator.onLine),
     };
   }
 
@@ -25,16 +27,21 @@ export function watchDashboard(render) {
     retrySnapshot = request;
     try {
       const response = await fetch('/api/snapshot', { signal: request.signal });
-      if (!response.ok) return;
+      if (!response.ok) throw new Error('Snapshot unavailable');
       const data = await response.json();
-      if (!hasData && !request.signal.aborted && data && typeof data.name === 'string') {
+      if (!data || typeof data.name !== 'string') throw new Error('Invalid snapshot');
+      if (!hasData && !request.signal.aborted) {
         snapshot = data;
         hasData = true;
+        initialFailure = false;
         lastUpdate = Date.now();
         render();
       }
     } catch {
-      // A subsequent live event or a new connection can still supply the baseline.
+      if (!hasData && !request.signal.aborted) {
+        initialFailure = true;
+        render();
+      }
     } finally {
       if (retrySnapshot === request) retrySnapshot = null;
     }
@@ -76,6 +83,7 @@ export function watchDashboard(render) {
       snapshot = first ? update : { ...snapshot, ...update };
       first = false;
       hasData = true;
+      initialFailure = false;
       streamValid = true;
       lastUpdate = streamActivity = Date.now();
       retrySnapshot?.abort();
@@ -102,10 +110,25 @@ export function watchDashboard(render) {
   window.addEventListener('pageshow', syncConnection);
   window.setInterval(() => {
     if (!eligible()) return;
-    if (source && (source.readyState === EventSource.CLOSED || Date.now() - streamActivity >= staleAfter)) close();
+    if (source && Date.now() - streamActivity >= staleAfter) {
+      if (!hasData) initialFailure = true;
+      close();
+    } else if (source?.readyState === EventSource.CLOSED) {
+      source.close();
+      source = null;
+    }
     connect();
     render();
   }, 2_000);
   connect();
-  return read;
+  return {
+    read,
+    retry() {
+      close();
+      initialFailure = false;
+      connect();
+      loadInitialSnapshot();
+      render();
+    },
+  };
 }

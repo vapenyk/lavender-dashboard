@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="overview" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+    <rect x="2.5" y="2.5" width="11" height="11" rx="1.25"/>
+    <path d="M6.75 2.5v11m0-6.75h6.75"/>
+  </symbol>
+  <symbol id="resources" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.5 3v10.5h11m-8-3V8m3 2.5V5.5m3 5V7"/>
+  </symbol>
+  <symbol id="power" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M9.6 2.15 4 8.6h3.65l-1.15 5.25L12 7.3H8.5z"/>
+  </symbol>
+  <symbol id="sensors" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2 8.5h2.75l1.6-4.75 2.95 8.5 1.55-3.75H14"/>
+  </symbol>
+  <symbol id="theme-system" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+    <rect x="2" y="3" width="12" height="8" rx="1"/>
+    <path d="M8 11v2.5m-2.75 0h5.5"/>
+  </symbol>
+  <symbol id="theme-light" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+    <circle cx="8" cy="8" r="2.75"/>
+    <path d="M8 1.75v1.1m0 10.3v1.1M1.75 8h1.1m10.3 0h1.1M3.6 3.6l.78.78m7.24 7.24.78.78m0-8.8-.78.78m-7.24 7.24-.78.78"/>
+  </symbol>
+  <symbol id="theme-dark" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M7.1 2.4a5.65 5.65 0 1 0 6.5 6.5A5.05 5.05 0 0 1 7.1 2.4z"/>
+  </symbol>
+  <symbol id="chevron-down" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m4.25 6.25 3.75 3.5 3.75-3.5"/>
+  </symbol>
+  <symbol id="chevron-right" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6.25 4.25 9.75 8l-3.5 3.75"/>
+  </symbol>
+  <symbol id="external" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 4H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V9M9.5 2.75h3.75V6.5M7 9l6.25-6.25"/>
+  </symbol>
+  <symbol id="more" viewBox="0 0 16 16" fill="currentColor">
+    <circle cx="3.5" cy="8" r="1.1"/>
+    <circle cx="8" cy="8" r="1.1"/>
+    <circle cx="12.5" cy="8" r="1.1"/>
+  </symbol>
+  <symbol id="close" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+    <path d="m4.5 4.5 7 7m0-7-7 7"/>
+  </symbol>
+  <symbol id="search" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+    <circle cx="6.75" cy="6.75" r="3.75"/>
+    <path d="m9.5 9.5 3.75 3.75"/>
+  </symbol>
+  <symbol id="refresh" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 6a5.2 5.2 0 0 1 8.9-1.55L13.2 6M13 10a5.2 5.2 0 0 1-8.9 1.55L2.8 10m10.4-7.15V6h-3.15m-7.25 7.15V10h3.15"/>
+  </symbol>
+</svg>

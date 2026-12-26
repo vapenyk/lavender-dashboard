@@ -28,8 +28,11 @@ function svgElement(name, attributes, text) {
 function createChart(chart, group, format) {
   let width = 600;
   const plot = { left: 82, right: width - 12, top: 12, bottom: 105 };
+  const heading = document.createElement("header");
+  heading.className = "ui-section-heading";
   const title = document.createElement("h4");
   title.textContent = group.name;
+  heading.append(title);
 
   const metrics = document.createElement("table");
   metrics.className = "ui-history-metrics";
@@ -37,16 +40,17 @@ function createChart(chart, group, format) {
   metrics.innerHTML = '<thead><tr><th scope="col">Series</th><th scope="col">Latest</th><th scope="col">Range mean</th></tr></thead><tbody></tbody>';
   const fields = group.series.map(([, label], index) => {
     const row = metrics.tBodies[0].insertRow();
-    const heading = document.createElement("th");
-    heading.scope = "row";
-    heading.className = `ui-history-series-${index}`;
-    heading.textContent = label;
-    row.append(heading);
+    const seriesHeading = document.createElement("th");
+    seriesHeading.scope = "row";
+    seriesHeading.className = `ui-history-series-${index}`;
+    seriesHeading.textContent = label;
+    row.append(seriesHeading);
     return [row.insertCell(), row.insertCell()];
   });
 
   const svg = svgElement("svg", {
     viewBox: `0 0 ${width} ${height}`,
+    class: "ui-history-graph",
     "aria-hidden": "true",
     focusable: "false",
   });
@@ -56,12 +60,12 @@ function createChart(chart, group, format) {
   frame.setAttribute("role", "group");
   frame.setAttribute("aria-label", `${group.name} history chart. Use Left and Right arrow keys to inspect points, Home or End to jump.`);
   const readout = document.createElement("div");
-  readout.className = "ui-history-readout";
+  readout.className = "ui-history-readout ui-meta";
   const announcement = document.createElement("div");
-  announcement.className = "ui-resources-sr-only";
+  announcement.className = "ui-sr-only";
   announcement.setAttribute("aria-live", "polite");
   frame.append(svg, readout, announcement);
-  chart.append(title, metrics, frame);
+  chart.append(heading, metrics, frame);
 
   let cursor;
   let inspectedAt;
@@ -85,7 +89,7 @@ function createChart(chart, group, format) {
   function clearInspection() {
     inspectedAt = undefined;
     cursor?.setAttribute("visibility", "hidden");
-    readout.textContent = "Hover or use arrow keys to inspect.";
+    readout.textContent = "Point, tap, or use arrow keys to inspect.";
     announcement.textContent = "";
   }
 
@@ -162,7 +166,7 @@ function createChart(chart, group, format) {
     }
     const formatTime = to - from > 86_400_000 || new Date(from).getDate() !== new Date(to).getDate() ? dateTime : shortTime;
     drawing.append(
-      svgElement("text", { x: plot.left, y: 125 }, formatTime.format(from)),
+      svgElement("text", { x: width < 320 ? 4 : plot.left, y: 125 }, formatTime.format(from)),
       svgElement("text", { x: plot.right, y: 125, "text-anchor": "end" }, formatTime.format(to)),
     );
 
@@ -223,24 +227,29 @@ function createChart(chart, group, format) {
 export function mountHistory(root, formats) {
   root.className = "ui-history";
   root.innerHTML = `
-    <div class="ui-history-toolbar">
+    <header class="ui-section-heading">
       <h3 tabindex="-1">Usage history</h3>
-      <label>Range
-        <select class="ui-input">
+    </header>
+    <div class="ui-toolbar">
+      <label class="ui-field">
+        <span>Range</span>
+        <select class="ui-input" name="history-range">
           <option value="1h">1 hour</option><option value="6h">6 hours</option>
           <option value="24h">24 hours</option><option value="7d">7 days</option>
         </select>
       </label>
-      <button class="ui-button" data-history-fit type="button" aria-pressed="false" disabled>Fit to data</button>
-      <button class="ui-button" data-history-retry type="button" hidden>Retry</button>
+      <div class="ui-button-row">
+        <button class="ui-button" data-history-fit type="button" aria-pressed="false" disabled>Fit to data</button>
+        <button class="ui-button" data-history-retry type="button" hidden>Retry</button>
+      </div>
     </div>
-    <div class="ui-history-modes" aria-label="History metrics" role="group">
+    <div class="ui-button-row ui-history-modes" aria-label="History metrics" role="group">
       <button class="ui-button ui-button--quiet" type="button" data-history-mode="usage" aria-pressed="true">CPU / RAM</button>
       <button class="ui-button ui-button--quiet" type="button" data-history-mode="network" aria-pressed="false">Network</button>
       <button class="ui-button ui-button--quiet" type="button" data-history-mode="disk" aria-pressed="false">Disk</button>
     </div>
-    <p class="ui-resources-muted" data-history-status role="status"></p>
-    <p class="ui-resources-muted" data-history-meta hidden></p>
+    <div class="ui-history-status" role="status"><p class="ui-notice" data-history-status hidden></p></div>
+    <p class="ui-meta" data-history-meta hidden></p>
     <div class="ui-history-charts" hidden></div>`;
   const heading = root.querySelector("h3");
   const rangeControl = root.querySelector("select");
@@ -252,7 +261,7 @@ export function mountHistory(root, formats) {
   const modes = [...root.querySelectorAll("[data-history-mode]")];
   const plots = groups.map((group) => {
     const chart = document.createElement("section");
-    chart.className = "ui-history-chart";
+    chart.className = "ui-surface ui-history-chart";
     charts.append(chart);
     return { chart, mode: group.mode, draw: createChart(chart, group, formats[group.unit]) };
   });
@@ -273,8 +282,10 @@ export function mountHistory(root, formats) {
   }
 
   function setStatus(text, canRetry = false) {
-    if (status.textContent !== text) status.textContent = text;
     status.hidden = !text;
+    status.dataset.tone = canRetry ? "warning" : "";
+    if (status.textContent !== text) status.textContent = text;
+    if (!canRetry && document.activeElement === retry) rangeControl.focus({ preventScroll: true });
     retry.hidden = !canRetry;
   }
 

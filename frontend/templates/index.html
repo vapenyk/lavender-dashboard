@@ -25,11 +25,13 @@
         {{template "navigation"}}
       </nav>
       <div class="dashboard-tools">
-        <button class="ui-button ui-button--quiet" type="button" popovertarget="connection-details" id="connection-toggle">
-          <span class="ui-status" id="connection-status" data-tone="warning" role="status">Connecting</span>
+        <button class="ui-button ui-button--quiet" type="button" popovertarget="connection-details" aria-labelledby="connection-toggle-label connection-status" id="connection-toggle">
+          <span class="ui-sr-only" id="connection-toggle-label">Connection details:</span>
+          <span class="ui-status" id="connection-status" data-tone="warning">Connecting</span>
         </button>
+        <span class="ui-sr-only" role="status" id="connection-announcement"></span>
         <button class="ui-button ui-button--quiet ui-button--icon" type="button" id="theme-toggle" aria-label="Theme: System. Switch to Light">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4zM8 20h8m-4-4v4"/></svg>
+          {{template "icon" "theme-system"}}
         </button>
       </div>
     </div>
@@ -37,46 +39,48 @@
 
   <aside id="connection-details" class="ui-panel dashboard-connection" popover aria-label="Connection details">
     <strong id="connection-host">Lavender</strong>
-    <dl>
+    <dl class="ui-facts">
       <div><dt>Dashboard feed</dt><dd id="connection-feed">Connecting</dd></div>
       <div><dt>Docker</dt><dd id="connection-docker">Connecting</dd></div>
       <div><dt>Cloudflare</dt><dd id="connection-cloudflare">—</dd></div>
       <div><dt>Link mode</dt><dd id="connection-mode">Auto</dd></div>
     </dl>
+    <p class="ui-meta" id="docker-help" hidden>Check that Docker and its socket proxy are running.</p>
   </aside>
 
+  <nav class="dashboard-nav dashboard-nav--phone" aria-label="Main navigation">
+    {{template "navigation"}}
+  </nav>
   <main class="dashboard-main" id="dashboard-main" tabindex="-1">
-    <div class="dashboard-notice" id="live-notice" hidden>
-      Connection interrupted. Last update <span id="live-age"></span> ago.
+    <div class="ui-notice dashboard-notice" id="live-notice" data-tone="warning" hidden>
+      <p id="live-message"></p>
+      <button class="ui-button" type="button" id="retry-connection">Retry connection</button>
     </div>
-    <div class="dashboard-notice" id="host-notice" hidden>Host measurements are delayed. The last readings are still shown.</div>
-    <noscript><p class="dashboard-notice">Enable JavaScript to view live measurements and open dashboard sections.</p></noscript>
+    <div class="ui-notice dashboard-notice" id="host-notice" data-tone="warning" hidden>Host measurements are delayed. Showing the last readings.</div>
+    <noscript><p class="ui-notice dashboard-notice" data-tone="warning">Enable JavaScript to view live measurements and open dashboard sections.</p></noscript>
     {{template "overview"}}
     {{template "resources"}}
     {{template "power"}}
     {{template "sensors"}}
   </main>
-  <nav class="dashboard-nav dashboard-nav--phone" aria-label="Main navigation">
-    {{template "navigation"}}
-  </nav>
 </body>
 </html>
 
 {{define "navigation"}}
 <a href="#overview" data-page="overview" aria-current="page">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>
+  {{template "icon" "overview"}}
   <span>Overview</span>
 </a>
 <a href="#resources" data-page="resources">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v15h16M7 15l4-5 4 2 5-6"/></svg>
+  {{template "icon" "resources"}}
   <span>Resources</span>
 </a>
 <a href="#power" data-page="power">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 3-8 11h6l-1 7 9-11h-7z"/></svg>
+  {{template "icon" "power"}}
   <span>Power</span>
 </a>
 <a href="#sensors" data-page="sensors">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+  {{template "icon" "sensors"}}
   <span>Sensors</span>
 </a>
 {{end}}

@@ -256,9 +256,8 @@ function setProgress(node, value) {
   else node.value = Math.min(100, Math.max(0, value));
 }
 
-function setLink(link, endpoint, label) {
+function setLink(link, endpoint) {
   setAttribute(link, "href", endpoint?.href);
-  if (label !== undefined) setText(link, label);
 }
 
 function syncOrder(container, nodes) {
@@ -287,6 +286,7 @@ export function mountOverview(root, { getPreferences, setPreference, openResourc
   const scope = find("scope");
   const access = find("access");
   const grid = find("apps");
+  const tileTemplate = find("tile");
   const managerChoice = find("manager");
   const sheet = root.querySelector("ui-dialog[data-sheet]");
   const dialog = sheet.querySelector("dialog");
@@ -298,6 +298,7 @@ export function mountOverview(root, { getPreferences, setPreference, openResourc
   let current = {};
   let viewState = {};
   let selectedID = null;
+  let sheetInvoker = null;
   let pendingPress;
   let consumedPress;
   let lastPointerType;
@@ -388,31 +389,23 @@ export function mountOverview(root, { getPreferences, setPreference, openResourc
   function openSheet(id, invoker) {
     selectedID = id;
     if (!renderSheet(environment())) return;
-    if (!dialog.open) sheet.show(invoker);
+    if (!dialog.open) {
+      sheetInvoker = invoker;
+      sheet.show(invoker);
+    }
   }
 
   function createTile(id) {
-    const node = make("li", "overview-tile");
-    const primary = make("button", "overview-tile-link");
-    primary.type = "button";
-    primary.setAttribute("aria-haspopup", "dialog");
-    const icon = make("span", "overview-tile-icon");
-    icon.setAttribute("aria-hidden", "true");
-    const initial = make("span");
-    const image = make("img");
-    image.alt = "";
-    image.draggable = false;
-    image.hidden = true;
+    const node = tileTemplate.content.firstElementChild.cloneNode(true);
+    const primary = node.querySelector(".overview-tile-link");
+    const icon = node.querySelector(".overview-tile-icon");
+    const initial = icon.querySelector("span");
+    const image = icon.querySelector("img");
     image.addEventListener("load", () => { image.hidden = !image.hasAttribute("src"); });
     image.addEventListener("error", () => { image.hidden = true; });
-    icon.append(initial, image);
-    const name = make("span", "overview-tile-name");
-    const status = make("span", "ui-status overview-tile-status");
-    const action = make("button", "ui-button ui-button--quiet ui-button--icon overview-tile-action", "…");
-    action.type = "button";
-    action.setAttribute("aria-haspopup", "dialog");
-    primary.append(icon, name, status);
-    node.append(primary, action);
+    const name = node.querySelector(".overview-tile-name");
+    const status = node.querySelector(".overview-tile-status");
+    const action = node.querySelector(".overview-tile-action");
     const tile = { node, primary, initial, image, name, status, action };
 
     action.addEventListener("click", () => openSheet(id, action));
@@ -441,7 +434,8 @@ export function mountOverview(root, { getPreferences, setPreference, openResourc
   function updateTile(tile, app, network) {
     const name = appName(app);
     const running = isRunning(app);
-    const endpoint = running ? endpoints(app, network).find(item => item.mode === network.mode) : null;
+    const links = endpoints(app, network);
+    const endpoint = running ? links.find(item => item.mode === network.mode) : null;
     if (Boolean(endpoint) !== tile.primary.matches("a")) {
       const hadFocus = document.activeElement === tile.primary;
       const primary = make(endpoint ? "a" : "button", "overview-tile-link");
@@ -466,8 +460,11 @@ export function mountOverview(root, { getPreferences, setPreference, openResourc
       tile.image.hidden = true;
       setAttribute(tile.image, "src", url);
     }
-    setText(tile.status, running ? (endpoint ? "Running" : `No ${modeName[network.mode]} link`) : appStatus(app));
-    tile.status.dataset.tone = appTone(app);
+    const status = !running ? appStatus(app) :
+      endpoint ? (appTone(app) === "danger" ? "Unhealthy" : "Running") :
+        links.length ? `No ${modeName[network.mode]} link` : "Internal service";
+    setText(tile.status, status);
+    tile.status.dataset.tone = running && !endpoint && appTone(app) !== "danger" ? "neutral" : appTone(app);
     setAttribute(tile.status, "title", appStatus(app));
     setAttribute(tile.action, "aria-label", `Actions for ${name}`);
     setAttribute(tile.primary, "aria-label", endpoint ? `Open ${name} via ${modeName[network.mode]}` : `Details for ${name}`);
@@ -503,7 +500,8 @@ export function mountOverview(root, { getPreferences, setPreference, openResourc
     const link = chosen.primary || chosen.links[0];
     const launch = find("manager-open");
     launch.hidden = false;
-    setLink(launch, link, `Manage · ${appName(chosen.app)}${chosen.primary ? "" : ` (${modeName[link.mode]})`}`);
+    setLink(launch, link);
+    setText(find("manager-label"), `Manage · ${appName(chosen.app)}${chosen.primary ? "" : ` (${modeName[link.mode]})`}`);
   }
 
   function renderApps(network = environment()) {
@@ -511,18 +509,19 @@ export function mountOverview(root, { getPreferences, setPreference, openResourc
     const all = ["all", "all-services"].includes(network.preferences.appScope);
     if (scope.value !== (all ? "all" : "apps")) scope.value = all ? "all" : "apps";
     if (access.value !== network.accessMode) access.value = network.accessMode;
-    setText(find("mode"), network.accessMode === "auto" ? `Auto is using ${modeName[network.mode]} access.` : "");
+    setText(find("mode"), network.accessMode === "auto" ? `Using ${modeName[network.mode]} access` : "");
     const query = search.value.trim();
     const terms = searchText(query).split(" ").filter(Boolean);
     const ids = new Set(apps.map(app => String(app.id)));
     for (const id of tiles.keys()) if (!ids.has(id)) tiles.delete(id);
-    const visible = apps.filter(app => {
-      if (!query) return all || endpoints(app, network).length;
+    const matching = apps.filter(app => {
+      if (!query) return true;
       const searchable = identity(app);
       return terms.length ? terms.every(term => searchable.includes(term)) :
         [app.name, app.image, app.project, app.service, app.containerName, app.id]
           .some(value => String(value ?? "").toLowerCase().includes(query.toLowerCase()));
     });
+    const visible = all ? matching : matching.filter(app => endpoints(app, network).length);
     const nodes = [];
     const seen = new Set();
     for (const app of visible) {
@@ -541,10 +540,15 @@ export function mountOverview(root, { getPreferences, setPreference, openResourc
     const empty = find("empty");
     empty.hidden = Boolean(nodes.length);
     const dockerUnavailable = current.docker === "unavailable";
-    const emptyMessage = query ? "No apps or services match your search." :
-      (dockerUnavailable ? "Docker service data is unavailable." :
-        (all ? "No services to show." : "No apps with known endpoints."));
-    setText(empty, viewState.hasData ? emptyMessage : "Waiting for service data.");
+    const emptyMessage = query ? `No ${all ? "services" : "apps"} match “${query}”.` :
+      dockerUnavailable ? "Docker is unavailable. Check the connection details." :
+        all ? "No services found. Containers appear here once Docker discovers them." :
+          "No apps with known links. Show all services to see internal containers.";
+    setText(find("empty-message"), viewState.hasData ? emptyMessage : "Waiting for service data…");
+    find("clear-search").hidden = !query;
+    find("show-all").hidden = all || !matching.length;
+    const resultCount = nodes.length === 1 ? "1 match." : `${integer.format(nodes.length)} matches.`;
+    setText(find("search-results"), query && viewState.hasData ? resultCount : "");
   }
 
   function renderSheet(network) {
@@ -578,7 +582,8 @@ export function mountOverview(root, { getPreferences, setPreference, openResourc
     const main = running && links.find(link => link.mode === network.mode);
     const launch = find("sheet-open");
     launch.hidden = !main;
-    setLink(launch, main, main ? `Open via ${modeName[main.mode]}` : "");
+    setLink(launch, main);
+    setText(find("sheet-open-label"), main ? `Open via ${modeName[main.mode]}` : "");
 
     const nodes = [];
     const seen = new Set();
@@ -609,17 +614,30 @@ export function mountOverview(root, { getPreferences, setPreference, openResourc
   }
 
   search.addEventListener("input", () => renderApps());
+  find("clear-search").addEventListener("click", () => {
+    search.value = "";
+    renderApps();
+    search.focus();
+  });
+  find("show-all").addEventListener("click", () => {
+    setPreference("appScope", "all");
+    search.focus();
+  });
   scope.addEventListener("change", () => setPreference("appScope", scope.value));
   access.addEventListener("change", () => setPreference("accessMode", access.value));
   managerChoice.addEventListener("change", () => setPreference("manager", managerChoice.value));
   sheetHistory.addEventListener("click", () => {
     const resource = identified(current.resources).find(item => String(item.id) === selectedID);
     if (!resource) return;
+    const invoker = sheetInvoker;
     sheet.close();
-    openResource(resource.id);
+    openResource(resource.id, invoker);
   });
   dialog.addEventListener("close", () => {
-    if (!dialog.open) selectedID = null;
+    if (!dialog.open) {
+      selectedID = null;
+      sheetInvoker = null;
+    }
   });
 
   window.addEventListener("pointermove", event => {

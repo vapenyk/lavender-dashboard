@@ -1,13 +1,13 @@
 {{define "overview"}}
 <section id="overview" data-view aria-labelledby="overview-heading">
-  <header class="overview-heading">
+  <header class="ui-page-heading">
     <div>
       <h1 id="overview-heading">Overview</h1>
-      <p class="ui-muted" data-overview-hardware></p>
+      <p data-overview-hardware></p>
     </div>
   </header>
 
-  <section class="overview-summary" aria-labelledby="overview-summary-heading">
+  <section class="ui-surface overview-summary" aria-labelledby="overview-summary-heading">
     <h2 id="overview-summary-heading" class="ui-sr-only">System summary</h2>
     <div class="overview-metrics">
       <div class="overview-metric">
@@ -36,8 +36,11 @@
         <dl class="overview-facts" data-overview-batteries hidden></dl>
       </div>
       <details class="overview-details">
-        <summary>System details</summary>
-        <dl class="overview-facts">
+        <summary>
+          {{template "icon" "chevron-right"}}
+          System details
+        </summary>
+        <dl class="ui-facts">
           <div><dt>RAM available</dt><dd data-overview-memory-available>—</dd></div>
           <div><dt>Storage available</dt><dd data-overview-disk-available>—</dd></div>
           <div><dt>Swap used</dt><dd data-overview-swap>—</dd></div>
@@ -50,65 +53,94 @@
   </section>
 
   <section class="overview-launcher" aria-labelledby="overview-apps-heading">
-    <div class="overview-heading overview-launcher-heading">
+    <header class="ui-section-heading">
       <div class="overview-launcher-title">
         <h2 id="overview-apps-heading">App launcher</h2>
         <span class="ui-badge" data-overview-app-count hidden></span>
       </div>
-      <div class="overview-managers" data-overview-managers hidden>
-        <label class="overview-field" data-overview-manager-choice hidden>
+      <div class="ui-toolbar overview-managers" data-overview-managers hidden>
+        <label class="ui-field" data-overview-manager-choice hidden>
           <span>Manager</span>
           <select class="ui-input" data-overview-manager></select>
         </label>
-        <a class="ui-button" data-overview-manager-open target="_blank" rel="noopener noreferrer" hidden></a>
+        <a class="ui-button" data-overview-manager-open target="_blank" rel="noopener noreferrer" hidden>
+          <span data-overview-manager-label></span>
+          {{template "icon" "external"}}
+        </a>
+      </div>
+    </header>
+    <div class="ui-surface overview-launcher-surface">
+      <div class="ui-toolbar overview-toolbar">
+        <label class="ui-field ui-field--grow">
+          <span>Search apps and services</span>
+          <input class="ui-input" type="search" placeholder="Name, service, image…" autocomplete="off" data-overview-search>
+        </label>
+        <label class="ui-field">
+          <span>Show</span>
+          <select class="ui-input" data-overview-scope>
+            <option value="apps">Apps</option>
+            <option value="all">All services</option>
+          </select>
+        </label>
+        <label class="ui-field">
+          <span>Access</span>
+          <select class="ui-input" data-overview-access>
+            <option value="auto">Auto</option>
+            <option value="lan">LAN</option>
+            <option value="tailscale">Tailscale</option>
+            <option value="public">Public</option>
+          </select>
+        </label>
+        <p class="ui-meta overview-mode" data-overview-mode></p>
+      </div>
+      <p class="ui-sr-only" role="status" data-overview-search-results></p>
+      <ul class="overview-apps" data-overview-apps></ul>
+      <div class="ui-empty overview-empty" data-overview-empty>
+        <p data-overview-empty-message>Waiting for service data.</p>
+        <div class="ui-button-row">
+          <button class="ui-button" type="button" data-overview-clear-search hidden>Clear search</button>
+          <button class="ui-button" type="button" data-overview-show-all hidden>Show all services</button>
+        </div>
       </div>
     </div>
-    <div class="overview-toolbar">
-      <label class="overview-field overview-search">
-        <span>Search</span>
-        <input class="ui-input" type="search" placeholder="Find an app or service" autocomplete="off" data-overview-search>
-      </label>
-      <label class="overview-field">
-        <span>Show</span>
-        <select class="ui-input" data-overview-scope>
-          <option value="apps">Apps</option>
-          <option value="all">All services</option>
-        </select>
-      </label>
-      <label class="overview-field">
-        <span>Access</span>
-        <select class="ui-input" data-overview-access>
-          <option value="auto">Auto</option>
-          <option value="lan">LAN</option>
-          <option value="tailscale">Tailscale</option>
-          <option value="public">Public</option>
-        </select>
-      </label>
-    </div>
-    <p class="overview-mode ui-muted" data-overview-mode></p>
-    <ul class="overview-apps" data-overview-apps></ul>
-    <p class="overview-empty ui-muted" data-overview-empty>Waiting for service data.</p>
   </section>
+  <template data-overview-tile>
+    <li class="overview-tile">
+      <button type="button" class="overview-tile-link" aria-haspopup="dialog">
+        <span class="overview-tile-icon" aria-hidden="true"><span></span><img alt="" draggable="false" hidden></span>
+        <span class="overview-tile-name"></span>
+        <span class="ui-status overview-tile-status"></span>
+      </button>
+      <button type="button" class="ui-button ui-button--quiet ui-button--icon overview-tile-action" aria-haspopup="dialog">
+        {{template "icon" "more"}}
+      </button>
+    </li>
+  </template>
 
   <ui-dialog data-sheet>
     <dialog class="overview-sheet" aria-labelledby="overview-app-heading">
       <div class="overview-sheet-body">
-        <header class="overview-heading">
+        <header class="ui-section-heading">
           <div>
             <h2 id="overview-app-heading" data-overview-sheet-name>App details</h2>
-            <p class="ui-muted" data-overview-sheet-identity hidden></p>
+            <p class="ui-meta" data-overview-sheet-identity hidden></p>
           </div>
-          <button type="button" class="ui-button ui-button--quiet ui-button--icon overview-close" data-close aria-label="Close app details">×</button>
+          <button type="button" class="ui-button ui-button--quiet ui-button--icon" data-close aria-label="Close app details">
+            {{template "icon" "close"}}
+          </button>
         </header>
-        <dl class="overview-facts overview-sheet-facts">
+        <dl class="ui-facts">
           <div><dt>Status</dt><dd><span class="ui-status" data-overview-sheet-status>—</span></dd></div>
           <div><dt>CPU</dt><dd data-overview-sheet-cpu>—</dd></div>
           <div><dt>RAM</dt><dd data-overview-sheet-memory>—</dd></div>
           <div data-overview-sheet-connection-row hidden><dt>Connection</dt><dd data-overview-sheet-connection>—</dd></div>
         </dl>
-        <div class="overview-sheet-actions">
-          <a class="ui-button ui-button--primary" data-overview-sheet-open target="_blank" rel="noopener noreferrer" hidden></a>
-          <button type="button" class="ui-button ui-button--quiet" data-overview-sheet-history disabled>View history</button>
+        <div class="ui-button-row">
+          <a class="ui-button ui-button--primary" data-overview-sheet-open target="_blank" rel="noopener noreferrer" hidden>
+            <span data-overview-sheet-open-label></span>
+            {{template "icon" "external"}}
+          </a>
+          <button type="button" class="ui-button" data-overview-sheet-history disabled>View history</button>
         </div>
         <section class="overview-sheet-links" aria-labelledby="overview-links-heading">
           <h3 id="overview-links-heading">Links</h3>

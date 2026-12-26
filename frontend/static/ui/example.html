@@ -10,10 +10,12 @@
 </head>
 <body class="ui">
   <main>
-    <header class="example-stack">
-      <h1>Lavender UI kit</h1>
-      <p class="ui-muted">Native controls with light and dark palettes.</p>
-      <label>
+    <header class="ui-page-heading">
+      <div>
+        <h1>Lavender UI kit</h1>
+        <p>Native controls with light and dark palettes.</p>
+      </div>
+      <label class="ui-field">
         Theme
         <select id="theme" class="ui-input">
           <option value="">System</option>
@@ -24,20 +26,22 @@
     </header>
 
     <ui-tabs id="demo-tabs" selected="overview">
-      <div data-tab-list aria-label="Example views">
+      <div class="ui-tab-list" data-tab-list aria-label="Example views">
         <button type="button" data-tab="overview">Overview</button>
         <button type="button" data-tab="settings">Settings</button>
         <button type="button" data-tab="history" disabled>History</button>
       </div>
 
       <section class="ui-panel example-stack" data-panel="overview">
-        <h2>Overview</h2>
-        <div class="example-row">
-          <span class="ui-status" data-tone="good">Ready</span>
-          <span class="ui-badge" data-tone="warning">Preview</span>
-          <span class="ui-badge" data-tone="accent">New</span>
-        </div>
-        <div class="example-row">
+        <header class="ui-section-heading">
+          <h2>Overview</h2>
+          <span class="ui-badge" data-tone="accent">Example</span>
+        </header>
+        <dl class="ui-facts">
+          <div><dt>Connection</dt><dd><span class="ui-status" data-tone="good">Ready</span></dd></div>
+          <div><dt>Release</dt><dd><span class="ui-badge" data-tone="warning">Preview</span></dd></div>
+        </dl>
+        <div class="ui-button-row">
           <button class="ui-button ui-button--primary" type="button" data-open="demo-dialog">
             Open dialog
           </button>
@@ -47,17 +51,29 @@
       </section>
 
       <section class="ui-panel example-stack" data-panel="settings" hidden>
-        <h2>Settings</h2>
-        <label class="example-stack">
-          Display name
-          <input class="ui-input" placeholder="Lavender" autocomplete="nickname">
-        </label>
+        <header class="ui-section-heading"><h2>Settings</h2></header>
+        <div class="ui-toolbar">
+          <label class="ui-field ui-field--grow">
+            Display name
+            <input class="ui-input" placeholder="Lavender" autocomplete="nickname">
+          </label>
+          <label class="ui-field">
+            Start on
+            <select class="ui-input">
+              <option>Overview</option>
+              <option>Settings</option>
+            </select>
+          </label>
+        </div>
         <label><input class="ui-input" type="checkbox"> Enable updates</label>
-        <p class="ui-muted">Switch tabs and return here to see the controls retain their state.</p>
+        <p class="ui-notice">Switch tabs and return here to see the controls retain their state.</p>
       </section>
 
-      <section class="ui-panel" data-panel="history" hidden>
-        <h2>History</h2>
+      <section class="ui-surface" data-panel="history" hidden>
+        <div class="ui-empty">
+          <h2>History</h2>
+          <p>No activity yet.</p>
+        </div>
       </section>
     </ui-tabs>
     <p id="tab-feedback" role="status" class="ui-sr-only"></p>
@@ -66,7 +82,7 @@
   <ui-dialog id="demo-dialog">
     <dialog aria-labelledby="dialog-title">
       <form class="example-stack" method="dialog">
-        <h2 id="dialog-title">Example dialog</h2>
+        <header class="ui-section-heading"><h2 id="dialog-title">Example dialog</h2></header>
         <p>Escape, the backdrop, and the close button all dismiss this dialog.</p>
         <div>
           <button class="ui-button ui-button--primary" autofocus>Close</button>
@@ -78,13 +94,13 @@
   <ui-dialog id="demo-sheet" data-sheet>
     <dialog aria-labelledby="sheet-title">
       <div class="example-stack">
-        <div class="example-row">
+        <header class="ui-section-heading">
           <h2 id="sheet-title">Example sheet</h2>
           <button class="ui-button ui-button--icon ui-button--quiet" type="button" data-close autofocus>
             <span aria-hidden="true">×</span>
             <span class="ui-sr-only">Close sheet</span>
           </button>
-        </div>
+        </header>
         <p>This opens from the right on wider screens and at the bottom on narrow screens.</p>
       </div>
     </dialog>

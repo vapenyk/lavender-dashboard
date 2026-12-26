@@ -38,6 +38,8 @@ const sensorKinds = new Map([
 const numberFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 3 });
 const smallNumberFormat = new Intl.NumberFormat("en", { maximumSignificantDigits: 3 });
 const hostTimeFormat = new Intl.DateTimeFormat("en", { dateStyle: "short", timeStyle: "medium" });
+const pluralRules = new Intl.PluralRules("en");
+const listFormat = new Intl.ListFormat("en");
 const finite = Number.isFinite;
 
 function node(tag, className, text) {
@@ -45,6 +47,20 @@ function node(tag, className, text) {
   if (className) element.className = className;
   if (text != null) element.textContent = text;
   return element;
+}
+
+function disclosure(content) {
+  const summary = node("summary", "telemetry-row telemetry-disclosure");
+  const svgNS = "http://www.w3.org/2000/svg";
+  const icon = document.createElementNS(svgNS, "svg");
+  const use = document.createElementNS(svgNS, "use");
+  icon.setAttribute("class", "ui-icon");
+  icon.setAttribute("aria-hidden", "true");
+  icon.setAttribute("focusable", "false");
+  use.setAttribute("href", "/ui/icons.svg#chevron-right");
+  icon.append(use);
+  summary.append(content, icon);
+  return summary;
 }
 
 function text(element, value) {
@@ -99,8 +115,8 @@ function keyedList(parent, create) {
 }
 
 function pair() {
-  const element = node("div", "telemetry-pair");
-  const title = node("dt", "ui-muted");
+  const element = node("div");
+  const title = node("dt");
   const value = node("dd");
   element.append(title, value);
   return {
@@ -137,9 +153,13 @@ function alertTone(level) {
 }
 
 function alertBadges(parent, alerts) {
-  parent.replaceChildren(...alertCounts(alerts).map(([level, count]) =>
-    statusBadge(`${count} ${level}${level === "alert" && count !== 1 ? "s" : ""}`, alertTone(level)),
-  ));
+  parent.replaceChildren(...alertCounts(alerts).map(([level, count]) => {
+    const one = pluralRules.select(count) === "one";
+    const amount = numberFormat.format(count);
+    if (level === "warning") return statusBadge(one ? `${amount} warning` : `${amount} warnings`, "warning");
+    const severity = level === "alert" ? "" : `${level} `;
+    return statusBadge(one ? `${amount} ${severity}alert` : `${amount} ${severity}alerts`, alertTone(level));
+  }));
 }
 
 function reportFreshness(element, snapshot, state) {
@@ -153,15 +173,17 @@ function reportFreshness(element, snapshot, state) {
 }
 
 function powerRow() {
-  const element = node("li", "telemetry-power-row");
+  const element = node("li", "telemetry-row telemetry-power-row");
   const identity = node("div", "telemetry-identity");
-  const title = node("strong");
-  const source = node("span", "ui-muted");
+  const title = node("strong", "telemetry-row-label");
+  const source = node("span", "ui-meta");
+  const measurements = node("div", "telemetry-identity");
   const status = node("div", "telemetry-badges");
   const metrics = node("dl", "telemetry-measurements");
-  const unavailable = node("span", "ui-muted", "No measurements");
+  const unavailable = node("span", "ui-meta", "No measurements");
   identity.append(title, source);
-  element.append(identity, status, metrics, unavailable);
+  measurements.append(metrics, unavailable, status);
+  element.append(identity, measurements);
   const updateMetrics = keyedList(metrics, pair);
   return {
     element,
@@ -173,7 +195,7 @@ function powerRow() {
       let connection = "";
       if (typeof reading.online === "boolean") {
         connection = reading.online ? "Online" : "Offline";
-        badges.push(statusBadge(connection, reading.online ? "success" : "neutral"));
+        badges.push(statusBadge(connection, reading.online ? "good" : "neutral"));
       }
       if (reading.status && reading.status.toLowerCase() !== connection.toLowerCase()) {
         badges.push(statusBadge(reading.status));
@@ -195,10 +217,14 @@ function powerRow() {
 
 function powerGroup() {
   const element = node("section", "telemetry-block");
+  const heading = node("header", "ui-section-heading");
+  const copy = node("div");
   const title = node("h2");
-  const note = node("p", "telemetry-note ui-muted");
-  const rows = node("ul", "telemetry-rows");
-  element.append(title, note, rows);
+  const note = node("p", "ui-meta");
+  const rows = node("ul", "ui-surface telemetry-rows");
+  copy.append(title, note);
+  heading.append(copy);
+  element.append(heading, rows);
   const updateRows = keyedList(rows, powerRow);
   return {
     element,
@@ -213,11 +239,13 @@ function powerGroup() {
 
 function mountPower(root) {
   const freshness = root.querySelector("[data-telemetry-freshness]");
+  const summarySection = root.querySelector("[data-power-summary]");
   const totals = root.querySelector("[data-power-totals]");
   const note = root.querySelector("[data-power-note]");
   const empty = root.querySelector("[data-power-empty]");
   const nut = root.querySelector("[data-power-nut]");
   const unavailable = root.querySelector("[data-power-unavailable]");
+  const missingCount = root.querySelector("[data-power-missing-count]");
   const updateTotals = keyedList(totals, pair);
   const updateGroups = keyedList(root.querySelector("[data-power-channels]"), powerGroup);
   const updateMissing = keyedList(root.querySelector("[data-power-missing]"), powerRow);
@@ -228,7 +256,7 @@ function mountPower(root) {
     const readings = power?.readings || [];
     const summary = powerTotals.filter(([key]) => finite(power?.[key]))
       .map(([key, name]) => [name, displayNumber(power[key], "W")]);
-    totals.hidden = summary.length === 0;
+    summarySection.hidden = summary.length === 0;
     updateTotals(summary, ([name]) => name);
     note.hidden = !finite(power?.systemW);
     text(note, finite(power?.inputW)
@@ -238,8 +266,7 @@ function mountPower(root) {
     const disconnected = power?.nutStatus && power.nutStatus.toLowerCase() !== "connected";
     nut.hidden = !disconnected;
     if (disconnected) {
-      const message = `Network UPS Tools (NUT): ${label(power.nutStatus)}`;
-      if (nut.textContent !== message) nut.replaceChildren(statusBadge(message, "warning"));
+      text(nut, `Network UPS Tools (NUT): ${label(power.nutStatus)}. Check the NUT connection.`);
     }
 
     const groups = new Map(powerGroups.map(([key, name, description]) => [
@@ -258,7 +285,7 @@ function mountPower(root) {
     updateGroups([...groups.values()].filter(({ readings }) => readings.length), ({ key }) => key);
     updateMissing(missing, readingKey);
     unavailable.hidden = missing.length === 0;
-    text(unavailable.querySelector("summary"), `Unavailable channels (${missing.length})`);
+    text(missingCount, String(missing.length));
     empty.hidden = readings.length > 0 || summary.length > 0;
     text(empty, !power && !state.hasData ? "Waiting for host power data…" : "No power readings are available.");
   };
@@ -281,7 +308,7 @@ function channelLimits(limits, unit) {
   }
   return [...groups].map(([name, entries]) => {
     const section = node("section", "telemetry-limit-group");
-    const list = node("dl", "telemetry-measurements");
+    const list = node("dl", "ui-facts");
     for (const limit of entries) {
       const row = pair();
       row.update([label(limit.name), displayNumber(limit.value, unit)]);
@@ -304,17 +331,17 @@ function sensorValue(reading) {
 
 function sensorChannel(key, disclosureStates) {
   const element = node("details", "telemetry-channel");
-  const summary = node("summary", "telemetry-disclosure");
-  const name = node("span", "telemetry-disclosure-label");
+  const content = node("span", "telemetry-row-content");
+  const name = node("span", "telemetry-row-label");
   const value = node("span", "telemetry-value");
   const badges = node("span", "telemetry-badges");
   const body = node("div", "telemetry-channel-body");
-  const metadata = node("dl", "telemetry-measurements");
+  const metadata = node("dl", "ui-facts");
   const alerts = node("ul", "telemetry-channel-alerts");
   const limits = node("div", "telemetry-limits");
-  summary.append(name, value, badges);
+  content.append(name, value, badges);
   body.append(metadata, alerts, limits);
-  element.append(summary, body);
+  element.append(disclosure(content), body);
   element.open = disclosureStates.get(key) ?? false;
   element.addEventListener("toggle", () => disclosureStates.set(key, element.open));
   const updateMetadata = keyedList(metadata, pair);
@@ -360,18 +387,20 @@ function sensorGroup(deviceKey, kind, disclosureStates) {
 }
 
 function sensorDevice(deviceKey, disclosureStates) {
-  const element = node("details", "ui-panel telemetry-device");
-  const summary = node("summary", "telemetry-disclosure telemetry-device-summary");
-  const title = node("strong", "telemetry-disclosure-label");
-  const count = node("span", "ui-muted");
+  const element = node("details", "ui-surface");
+  const content = node("span", "telemetry-row-content");
+  const title = node("strong", "telemetry-row-label");
+  const count = node("span", "ui-meta");
   const badges = node("span", "telemetry-badges");
-  const metadata = node("p", "telemetry-device-meta ui-muted");
-  const groups = node("div", "telemetry-sensor-groups");
-  summary.append(title, count, badges);
-  element.append(summary, metadata, groups);
+  const metadata = node("p", "ui-meta");
+  const groups = node("div", "telemetry-device-body");
+  content.append(title, count, badges);
+  element.append(disclosure(content), groups);
   element.open = disclosureStates.get(deviceKey) ?? true;
   element.addEventListener("toggle", () => disclosureStates.set(deviceKey, element.open));
-  const updateGroups = keyedList(groups, (kind) => sensorGroup(deviceKey, kind, disclosureStates));
+  const kinds = node("div", "telemetry-block");
+  groups.append(metadata, kinds);
+  const updateGroups = keyedList(kinds, (kind) => sensorGroup(deviceKey, kind, disclosureStates));
   return {
     element,
     update({ device, matches, filtered }) {
@@ -436,8 +465,10 @@ function mountSensors(root) {
   const freshness = root.querySelector("[data-telemetry-freshness]");
   const search = root.querySelector("[data-sensor-search]");
   const alerts = root.querySelector("[data-sensor-alerts]");
+  const alertStatus = root.querySelector("[data-sensor-alert-status]");
   const summary = root.querySelector("[data-sensor-summary]");
   const count = root.querySelector("[data-sensor-count]");
+  const searchStatus = root.querySelector("[data-sensor-search-status]");
   const empty = root.querySelector("[data-sensor-empty]");
   const disclosureStates = new Map();
   const updateRanges = keyedList(root.querySelector("[data-sensor-ranges]"), () => {
@@ -457,10 +488,11 @@ function mountSensors(root) {
     const found = results.reduce((sum, { matches }) => sum + matches.length, 0);
     updateDevices(results, ({ device }) => device.id || device.device || device.name);
     empty.hidden = found > 0;
-    text(empty, total ? "No sensors match your search."
+    text(empty, total ? "No sensors match your search. Try a different device or channel name."
       : waiting ? "Waiting for host sensor data…" : "No host sensors are available.");
     count.hidden = !filtered || found === 0;
     text(count, `${found} of ${total} channels match`);
+    text(searchStatus, !filtered ? "" : found > 0 ? count.textContent : empty.textContent);
   }
 
   search.addEventListener("input", filter);
@@ -476,7 +508,14 @@ function mountSensors(root) {
     alertBadges(badges, allAlerts);
     alerts.replaceChildren(node("strong", "", "Sensor alerts"),
       allAlerts.length ? badges : statusBadge("No active alerts", "neutral"));
+    alerts.dataset.tone = badges.firstElementChild?.dataset.tone ?? "neutral";
     alerts.hidden = readings.length === 0;
+    if (allAlerts.length) {
+      const labels = Array.from(badges.children, (badge) => badge.textContent);
+      text(alertStatus, `Sensor alerts: ${listFormat.format(labels)}.`);
+    } else if (alertStatus.textContent) {
+      text(alertStatus, readings.length ? "No active sensor alerts." : "");
+    }
     const ranges = sensorRanges(readings);
     updateRanges(ranges, ({ key }) => key);
     summary.hidden = ranges.length === 0;
